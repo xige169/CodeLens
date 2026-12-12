@@ -1,0 +1,22 @@
+name: codelens
+services:
+  mysql:
+    image: docker.io/library/mysql:8.0
+    environment:
+      MYSQL_DATABASE: ai_judge
+      MYSQL_USER: ai_judge
+      MYSQL_ROOT_HOST: localhost
+      TZ: Asia/Shanghai
+    env_file: .local/mysql.env
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP --host=127.0.0.1 --user="$$MYSQL_USER" --database="$$MYSQL_DATABASE" --execute="SELECT 1" --silent']
+      interval: 3s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+volumes:
+  mysql-data:
