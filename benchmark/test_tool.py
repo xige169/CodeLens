@@ -8,6 +8,24 @@ import unittest
 import tool
 
 
+def placeholder_packet(data, ids):
+    entries = []
+    for sid in ids:
+        fact = data["facts"][sid]
+        ce = fact["compileFailed"]
+        failed = [c["caseId"] for c in fact["cases"] if c["verdict"] not in ("AC", "NOT_RUN")]
+        category, subtype = ("COMPILE_ERROR", "OTHER_COMPILE_ERROR") if ce else (
+            ("UNKNOWN_ERROR", "UNDETERMINED") if failed else ("NO_ERROR", "NONE"))
+        tag = dict(category=category, subtype=subtype, startLine=None, endLine=None,
+                   reason="test", evidence="test", suggestion="test", caseIds=failed,
+                   verificationStatus="CONFIRMED")
+        entries.append(dict(sampleId=sid, sourceSha256=fact["sourceSha256"],
+                            marks=None if ce else dict.fromkeys(data["standards"]["metrics"], 0),
+                            basis="test", primaryError=tag, secondaryErrors=[]))
+    return dict(reviewer="AUTOMATED_TEST_ONLY", entries=entries, independent=True,
+                datasetSha256=data["datasetSha256"])
+
+
 class BenchmarkTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -22,21 +40,7 @@ class BenchmarkTest(unittest.TestCase):
         self.tmp = Path(temp.name)
 
     def packet(self, ids):
-        entries = []
-        for sid in ids:
-            fact = self.data["facts"][sid]
-            ce = fact["compileFailed"]
-            failed = [c["caseId"] for c in fact["cases"] if c["verdict"] not in ("AC", "NOT_RUN")]
-            category, subtype = ("COMPILE_ERROR", "OTHER_COMPILE_ERROR") if ce else (
-                ("UNKNOWN_ERROR", "UNDETERMINED") if failed else ("NO_ERROR", "NONE"))
-            tag = dict(category=category, subtype=subtype, startLine=None, endLine=None,
-                       reason="test", evidence="test", suggestion="test", caseIds=failed,
-                       verificationStatus="CONFIRMED")
-            entries.append(dict(sampleId=sid, sourceSha256=fact["sourceSha256"],
-                                marks=None if ce else dict.fromkeys(self.data["standards"]["metrics"], 0),
-                                basis="test", primaryError=tag, secondaryErrors=[]))
-        return dict(reviewer="AUTOMATED_TEST_ONLY", entries=entries, independent=True,
-                    datasetSha256=self.data["datasetSha256"])
+        return placeholder_packet(self.data, ids)
 
     def read_packet(self, packet):
         path = self.tmp / "test.json"

@@ -1,30 +1,89 @@
-# 实验统计口径
+# 第四阶段 · 批量对比实验
 
-## 冻结样本和版本
+[候选集演练报告](experiment-preview.md) · [样本和人工标注](benchmark.md) · [运行入口](../benchmark/experiment.py) · [统计实现](../benchmark/metrics.py)
 
-预置的 5 题和 30 份源码仅用于开发验收。第三阶段的 [cpp17-v1 候选集](benchmark.md) 单独固定了 50 题、500 份合成源码和真实编译结果。所有方案共享同一组 sampleId 与编译资格。正式比较前需完成独立人工标注并冻结发布包。
+实验使用第三阶段固定的 50 道题、500 份合成源码和逐例实测证据。命令行工具调用后端 JAR 中的 Java 评测器，不启动 Web 服务、教学任务队列或演示库。学生提交和教师复评接口仍使用 `RULE_LLM`。
 
-每个方案、模型配置、提示词版本和重复轮次分别统计一次。使用提交快照中的题面、参考解、用例和源码，以及判题环境、规则版本、模型名称和实际请求。原始请求与返回只在受限数据库中保留。任一模式为 MOCK 的记录从正式实验排除。纯模型基线将只接收题目、参考解、源码和评分标准。当前接口只创建 RULE_LLM 任务。
+| 方案 | 允许的输入 | 评分和诊断 |
+| --- | --- | --- |
+| `TRADITIONAL` | 固定的编译与测试结果 | 规则计算功能和边界分，合计 70 分。按执行证据分类，无法确定根因时保留未知错误 |
+| `LLM_ONLY` | 题面、参考解、源码、评分标准及错误字典 | 由模型独立预测错误与四项得分。请求排除用例、真实编译资格、日志、判题结果和人工标签 |
+| `RULE_LLM` | 题面、参考解、源码、评分标准及允许公开的执行证据 | 复用教学系统的混合评测器。规则决定前 70 分，模型给出其余 30 分、诊断与反馈。隐藏用例只传摘要 |
 
-## 分母与缺失
+## 1. 离线演练
 
-| 指标 | 口径 |
+准备 JDK 21 和 Python 3.10+。以下命令从仓库根目录运行。演练使用既有实测记录和本地模型接口替身，不需要密钥、MySQL 或 Docker。
+
+```sh
+./backend/mvnw -f backend/pom.xml -DskipTests package
+python3 benchmark/experiment.py run --out benchmark/work/trial --rounds 3
+python3 benchmark/experiment.py report --out benchmark/work/trial
+```
+
+默认三轮，每个样本依次运行三种方案。模型替身仅用于验证格式和调度，记录标记为 `simulated=true`，不计入评分和诊断效果。可用 `--strategies TRADITIONAL` 单独核对规则分。未冻结的候选集只报告工作量、执行事实和可核验的规则统计。
+
+| 输出文件 | 内容 |
 | --- | --- |
-| N | 冻结清单中的样本总数 |
-| N_CE | 统一真实编译失败的样本数 |
-| N_eligible | N 减 N_CE |
-| N_valid | 在有资格的样本中，实际得到完整有效数值评分的数量 |
-| N_diag | 有人工诊断标签的样本数，包含 CE 和已标注无错误的负例 |
-| N_diagValid | 有人工诊断标签且返回有效诊断的样本数 |
-| 可评分样本覆盖率 | 100 × N_valid / N_eligible |
-| 全样本评分覆盖率 | 100 × N_valid / N |
+| `run.json` | 批次编号、数据和程序哈希、模型与提示词版本、轮次、方案和容差 |
+| `attempts.jsonl` | 各次尝试、模型调用状态、请求哈希、分项、诊断和反馈。在线请求发出前先写入中断占位记录 |
+| `report.md` · `summary.json` | 人可读报告及机器可读统计。单独运行 `report` 仅重算统计，不触发模型调用 |
+| `confusion.csv` · `secondary.csv` | 冻结实验的主错误混淆矩阵和附加标签统计，区分方案有效样本与共同有效样本 |
 
-Coverage.compute 按单方案单轮接收清单和结果。重复请求选该轮每个样本最后一次非模拟评测，包含失败和部分结果。没有结果的样本仍保留在分母。分母为零时返回 null。候选集实测 N 为 500、N_CE 为 50、N_eligible 为 450。单元测试假设 432 份有效评分得到的 96.00% 和 86.40% 仅验证公式，尚无正式实验覆盖率。
+新批次使用新目录。用 `--max-jobs 30` 可将本次新增任务限制为 30 个，未运行项仍保留在分母。续跑时保持原命令的方案、轮次、版本、模型配置和容差，追加 `--resume` 跳过已有尝试。追加 `--resume --retry-failed` 会同时重试失败、部分完成和中断的任务。普通续跑不会自动重发这些请求。
 
-编译失败的样本参与错误分类、诊断和教学反馈质量评价，从数值评分准确性与一致性计算中排除。单列模型失败、格式校验失败和执行环境故障。数值成绩为零属于有效评分。跨方案比较数值误差时使用共同有效的样本，同时报告各方案覆盖率。
+如果进程被强制终止，先核对 `running.lock` 中的进程号，确认没有活跃进程后再清理遗留锁。对 `INTERRUPTED` 请求先查看实验库和提供方记录，避免重复计费。
 
-## 后续对比
+## 2. 正式实验
 
-- 主错误用准确率和混淆矩阵。附加标签逐类统计 Precision、Recall、F1、FPR 和 FNR。潜在问题单独保存。
-- 仅比较方案都能完成的任务。数值分比较 MAE、RMSE 与预先确定的容忍区间内准确率。重复试验使用各样本的评分标准差和平均绝对差异。
-- 诊断检查原因正确性和证据匹配。人工独立评价教学反馈的准确性、针对性、可操作性和可理解性。模型自评置信度没有经过概率校准。
+正式对比需要[人工审核和冻结](benchmark.md)产生的完整发布包。工具核对候选清单、标注与覆盖率清单的 SHA-256，重新校验 500 份样本的编号、评分资格、标签和标准分。人工标签只参与统计。
+
+真实模型运行需在后端进程环境中设置以下变量。
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `LLM_MODE` | 设为 `ONLINE`，同时在命令中显式传入 `--online` |
+| `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` | 兼容 Chat Completions 的服务根地址、模型名和密钥。需要 JSON 对象响应和 temperature=0 |
+| `EXPERIMENT_DB_URL`、`EXPERIMENT_DB_USER`、`EXPERIMENT_DB_PASSWORD` | 独立、受限的 MySQL 实验库 JDBC 地址、账号和密码。需有建表和写入权限 |
+
+原始请求和响应只保存到实验库的 [experiment_call](../backend/src/main/resources/experiment.sql) 表，按批次、样本、方案、轮次及尝试编号追溯。输出目录仍可能包含源码片段和模型反馈，应限制访问。请先确认发送题面、参考解、源码及判题摘要的授权与预算。三种方案全量运行三轮共 4,500 个任务，其中 **3,000 次模型请求**，重试另计。
+
+```sh
+python3 benchmark/experiment.py run --release benchmark/work/release-v1 \
+  --out benchmark/work/study --online --rounds 3 --tolerance 5 --max-jobs 30
+python3 benchmark/experiment.py run --release benchmark/work/release-v1 \
+  --out benchmark/work/study --online --rounds 3 --tolerance 5 --resume
+```
+
+只做传统判题时可指定 `--strategies TRADITIONAL --release benchmark/work/release-v1`，无需在线配置。切换模型或提示词版本应新建批次。
+
+## 3. 如何解读指标
+
+- **固定分母**。每个方案、配置、轮次和样本只取最后一次尝试。缺失、失败及被拒绝的输出均保留在分母中。有效零分参与统计，分母为零时显示「—」。
+- **评分覆盖率**。500 份样本中有 50 份真实编译失败，可评分样本共 450 份。两个覆盖率分别为有效份数除以 450 和 500。编译失败时，即使纯模型返回数值，也会在模型预测结束后排除分数。混合方案的部分结果可保留规则分。未产生完整百分制成绩的样本不计入总分覆盖率。
+- **评分误差**。按轮次、维度对具备相应能力的方案取共同有效样本，计算 MAE、RMSE 和绝对误差不超过容差的比例。默认容差为 5 分。三方案共同比较测试项，逻辑、质量和总分只比较两个模型方案。人工标准分与规则分共享同一套测试证据，规则项一致是设计结果。
+- **一致性**。仅取该方案所有轮次都有分数的样本。分别计算每份源码各轮的总体标准差与两两绝对差均值，再对样本等权平均。只有一轮时不计算。
+- **错误识别**。诊断分母含 CE 及人工标为无错误的负例。仅完整返回有效诊断的记录进入分类统计，同时报告有效数量。主错误按一级类型计算准确率和混淆矩阵，附加错误按二级类型计算 Precision、Recall、F1、FPR 和 FNR。潜在问题只留档。分别报告各方案有效集和共同有效集。
+- **失败类型**。HTTP 错误、调用异常、格式校验失败、部分结果、中断以及未执行任务分开记录。模拟结果不会代替在线失败。三轮重复使用固定的编译和测试证据，不测量重复编译的一致性。
+
+## 4. 人工评价诊断和教学反馈
+
+```sh
+python3 benchmark/experiment.py reviews --release benchmark/work/release-v1 \
+  --out benchmark/work/study --output benchmark/work/reviews.jsonl
+python3 benchmark/experiment.py report --release benchmark/work/release-v1 \
+  --out benchmark/work/study --ratings benchmark/work/ratings.jsonl
+```
+
+第一条命令导出按匿名编号排序的材料，不提供方案名、人工标准标签或模型名。材料包含参考解和隐藏用例，只交给授权评审。评审将已评记录另存为 `ratings.jsonl`，每行保留 `reviewId`，填写 `reviewer` 和 `ratings` 的所有字段。每项填 1 至 5 的整数，1 表示完全不符合，3 表示部分符合，5 表示完全符合。
+
+所有记录评价原因正确性和证据匹配度。有教学反馈的记录还评价准确性、针对性、可操作性和可理解性。报告按指标列出实际评价数量和均分，未评价项留空。重试会改变相应记录的匿名编号，重复或过期编号会被拒绝。
+
+## 测试
+
+```sh
+./backend/mvnw -f backend/pom.xml package
+python3 -m unittest discover -s benchmark -v
+TEST_EXPERIMENT=true python3 -m unittest discover -s benchmark -v
+```
+
+后端接口测试和最后一条联调命令需要 Docker。联调只在临时目录生成测试标签，使用本机 HTTP 替身和临时 MySQL 容器，覆盖失败、重试、日志及报告生成。

@@ -17,6 +17,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class AiJudgeApplication {
     public static void main(String[] args) {
+        if (args.length == 2 && args[0].equals("--experiment-worker")) {
+            com.aijudge.evaluation.ExperimentWorker.run(args[1]);
+            return;
+        }
         SpringApplication.run(AiJudgeApplication.class, args);
     }
 }

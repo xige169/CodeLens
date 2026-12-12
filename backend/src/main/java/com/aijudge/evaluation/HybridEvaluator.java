@@ -5,6 +5,7 @@ import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.*;
 import com.aijudge.llm.LlmClient.*;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.*;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,14 +21,19 @@ public class HybridEvaluator {
     private final JsonMapper json;
     private final String model;
 
+    @Autowired
     public HybridEvaluator(Settings config, Standards standards, Diagnosis diagnosis,
                            MockLlmClient mock, OpenAiCompatibleClient online, JsonMapper json) {
+        this(standards, diagnosis, config.llmMode()==Settings.LlmMode.MOCK ? mock : online,
+                config.llmMode()==Settings.LlmMode.MOCK ? "mock-v1" : config.model(), json);
+    }
+
+    HybridEvaluator(Standards standards, Diagnosis diagnosis, LlmClient client, String model, JsonMapper json) {
         this.standards=standards;
         this.diagnosis=diagnosis;
         this.json=json;
-        boolean simulated = config.llmMode()==Settings.LlmMode.MOCK;
-        this.client=simulated ? mock : online;
-        this.model=simulated ? "mock-v1" : config.model();
+        this.client=client;
+        this.model=model;
     }
 
     public Outcome evaluate(Snapshot snapshot, String code, Result result) {
@@ -73,13 +79,9 @@ public class HybridEvaluator {
             Review candidate = json.readerFor(Review.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(content);
-            check(candidate.feedback()!=null && !candidate.feedback().summary().isBlank() &&
-                    candidate.feedback().strengths()!=null && candidate.feedback().improvements()!=null);
+            validateReview(candidate, ce);
             check(candidate.issues()!=null && candidate.issues().size()<=40);
             if (ce) check(candidate.issues().stream().anyMatch(i -> "COMPILE_ERROR".equals(i.category())));
-            check(ce ? candidate.marks().isEmpty() : candidate.marks().keySet().equals(Standards.METRICS.keySet()));
-            candidate.marks().forEach((k,m) -> check(m.points()!=null && m.points()>=0 &&
-                    m.points()<=Standards.METRICS.get(k).max() && !m.basis().isBlank() && m.basis().length()<=1000));
             tags = diagnosis.classify(code,result,candidate.issues());
             if (!ce) {
                 logic=sum(candidate,"logic");
@@ -95,7 +97,15 @@ public class HybridEvaluator {
                 new Call(model,body,raw,(System.nanoTime()-start)/1_000_000,status));
     }
 
-    private static int sum(Review review, String name) {
+    static void validateReview(Review candidate, boolean ce) {
+        check(candidate.feedback()!=null && !candidate.feedback().summary().isBlank() &&
+                candidate.feedback().strengths()!=null && candidate.feedback().improvements()!=null);
+        check(ce ? candidate.marks().isEmpty() : candidate.marks().keySet().equals(Standards.METRICS.keySet()));
+        candidate.marks().forEach((k,m) -> check(m.points()!=null && m.points()>=0 &&
+                m.points()<=Standards.METRICS.get(k).max() && !m.basis().isBlank() && m.basis().length()<=1000));
+    }
+
+    static int sum(Review review, String name) {
         return review.marks().entrySet().stream().filter(e -> Standards.METRICS.get(e.getKey()).dimension().equals(name))
                 .mapToInt(e -> e.getValue().points()).sum();
     }
