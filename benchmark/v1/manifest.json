@@ -1,0 +1,30 @@
+{
+  "version": "cpp17-v1",
+  "state": "AWAITING_HUMAN_REVIEW",
+  "origin": "SYNTHETIC",
+  "environment": {
+    "compiler": "g++ (Ubuntu 11.4.0-1ubuntu1~22.04.4) 11.4.0",
+    "target": "x86_64-linux-gnu",
+    "flags": [
+      "-std=c++17",
+      "-O2",
+      "-fmax-errors=6"
+    ],
+    "isolation": "bubblewrap 0.6.1",
+    "compileLimitMs": 15000,
+    "compileMemoryMb": 768
+  },
+  "counts": {
+    "problems": 50,
+    "cases": 342,
+    "samples": 500,
+    "compileErrors": 50,
+    "eligible": 450
+  },
+  "sha256": {
+    "problems.json": "43bc872a2ab46aab15c8e5852379f68d7365d98228c60007c6c389c4b3568b05",
+    "samples.jsonl": "8c15a5972c09c22156fe5ca5219e0df9e85787ebec0dbffd03635255e5bd6b02",
+    "evidence.jsonl": "0eababf7608281c2a7d542d7a6decef674bf83874833a4de626394d44ece9df0",
+    "standards.json": "331a61ea5e69b4a4a9ab67a035b76a2e0fa138f63fe49a881498e08aadd87f61"
+  }
+}

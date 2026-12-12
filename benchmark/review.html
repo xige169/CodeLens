@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'">
+<title>CodeLens · 独立人工标注</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:#172849; background:#f4f7fb; font:14px/1.6 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif }
+header { background:#172849; color:white }
+main, .bar { width:min(1440px,94%); margin:auto }
+.bar,nav,.row { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.bar { min-height:68px; padding:12px 0 }
+.brand { font:750 21px Arial; margin-right:8px; letter-spacing:-.6px }
+.brand b { color:#bafd83; font-family:monospace; margin-right:6px }
+.bar small { color:#c5d5ef }
+nav { padding:18px 0 }
+.push { margin-left:auto }
+progress { accent-color:#395bef; width:130px; height:10px }
+.split { display:grid; grid-template-columns:1.15fr 1fr; gap:20px; align-items:start }
+.stack { display:grid; gap:15px; min-width:0 }
+article,form,footer { border:1px solid #dce3ed; border-radius:13px; background:white; padding:21px; min-width:0 }
+h1,h2,h3,p { margin:0; overflow-wrap:anywhere }
+h1 { font-size:22px }
+h2 { font-size:17px }
+h3 { font-size:15px }
+small,.muted { color:#586a88; font-size:13px }
+label { display:grid; gap:5px; min-width:0; font-weight:600; font-size:13px }
+button,input,select,textarea { font:inherit; color:inherit; border:1px solid #ced8e8; background:white; border-radius:7px; padding:8px 11px; max-width:100%; min-width:0 }
+input,select,textarea { width:100%; font-weight:400 }
+input[type=checkbox] { width:auto; accent-color:#3056ec }
+button,summary { cursor:pointer; font-weight:600 }
+button:hover { background:#eaf0ff; color:#1839ad }
+button:disabled { opacity:.4; cursor:default }
+.bar button { padding:7px 13px; color:#1e3764 }
+.bar input { width:142px; color:#172849 }
+.primary { background:#3056ec; color:white; border:1px solid #3056ec }
+.primary:hover { color:white; background:#2548cf }
+#go { width:94px }
+#filter { width:185px }
+#state { width:109px }
+pre { font:13px/1.65 "JetBrains Mono",Consolas,monospace; margin:0; overflow:auto; tab-size:4; max-height:420px; padding:13px; background:#f2f6fc; border-radius:8px }
+#source { background:#172849; color:#f1f6ff; counter-reset:lines; padding:14px 0 }
+#source span { display:block; padding-right:14px; width:max-content; min-width:100%; counter-increment:lines }
+#source span:hover { background:#243d69 }
+#source span:before { content:counter(lines); display:inline-block; color:#95aed7; width:32px; text-align:right; margin-right:14px; user-select:none }
+.grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.metrics { grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) }
+.tag { border-top:1px solid #e2e7f2; padding-top:14px; gap:11px }
+.tag .row label { display:flex; align-items:center }
+summary { padding:8px 0 }
+details { min-width:0 }
+details+details { border-top:1px solid #e7ecf4 }
+.evidence { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding-bottom:10px }
+.evidence pre { max-height:180px; white-space:pre-wrap; overflow-wrap:anywhere }
+.badge { background:#e9efff; color:#3452bf; border-radius:6px; padding:3px 8px; font-size:12px; font-weight:700 }
+.passed { color:#07674a }
+.failed,#warning { color:#aa362d }
+#warnings:empty,#warning:empty,[hidden] { display:none!important }
+#warning { outline:none }
+#notice { min-height:24px }
+#add { justify-self:start; background:#f0f4ff; color:#2b4ccd; border:0 }
+footer { margin:18px 0 35px }
+footer label { display:flex; gap:8px; align-items:center }
+@media(max-width:940px) { .split { grid-template-columns:1fr } .push { margin-left:0 } }
+@media(max-width:560px) { .evidence { grid-template-columns:1fr } article,form { padding:14px } }
+</style>
+<header>
+  <div class="bar">
+    <span class="brand"><b>&lt;/&gt;</b>CodeLens</span> 独立人工标注
+    <small id="version"></small>
+    <span class="push"></span>
+    <input id="reviewer" aria-label="标注人代号" placeholder="标注人代号" maxlength="64">
+    <button id="restore">导入进度</button><input type="file" id="file" accept=".json" hidden>
+    <button id="export">导出已完成标注</button>
+  </div>
+</header>
+<main>
+  <nav>
+    <select id="filter" aria-label="按题目筛选"><option value="">全部题目</option></select>
+    <select id="state" aria-label="标注状态"><option value="">全部状态</option><option value="todo">待标注</option><option value="done">已完成</option></select>
+    <button id="prev">上一份</button>
+    <input type="number" id="go" aria-label="跳到样本编号">
+    <button id="next">下一份</button>
+    <span id="count" class="push"></span><progress id="progress"></progress>
+  </nav>
+  <div id="empty" hidden>没有符合筛选条件的样本，请切换题目或标注状态。</div>
+  <div class="split" id="workspace">
+    <div class="stack">
+      <article class="stack">
+        <div class="row"><span id="pid" class="badge"></span><h1 id="title"></h1></div>
+        <p id="task"></p>
+        <div class="grid"><div><h3>输入</h3><p class="muted" id="input"></p></div>
+          <div><h3>输出</h3><p class="muted" id="output"></p></div></div>
+        <details><summary>参考解 · C++17</summary><pre id="reference"></pre></details>
+      </article>
+      <article class="stack">
+        <div class="row"><h2 id="sid"></h2><span class="badge">C++17</span><small class="push" id="sha"></small></div>
+        <pre id="source"></pre>
+        <h2 id="result"></h2>
+        <pre id="log"></pre>
+        <div id="cases"></div>
+      </article>
+    </div>
+    <form id="form" class="stack">
+      <div class="row"><h2>分项评分</h2><small id="status" class="push"></small></div>
+      <p id="rule" class="muted"></p>
+      <div id="metrics" class="grid metrics"></div>
+      <label id="basisBox">评分依据<textarea id="basis" rows="2" required placeholder="结合源码说明逻辑与代码质量的评分理由"></textarea></label>
+      <div class="row"><h2>诊断标注</h2><small>主错误须有确认证据</small></div>
+      <p class="muted">编译失败优先标注编译错误。多个原因时优先影响用例最多的问题，同数按最早失败用例决定。仅边界用例失败不足以认定边界错误。</p>
+      <div id="tags" class="stack"></div>
+      <button type="button" id="add">＋ 添加附加诊断</button>
+      <p id="warning" role="alert" tabindex="-1"></p>
+      <div class="row"><button class="primary">确认标注并继续</button><button type="button" id="draft">暂存草稿</button></div>
+      <p class="muted" id="notice" role="status"></p>
+    </form>
+  </div>
+  <footer class="stack">
+    <label><input type="checkbox" id="independent">我已独立审核导出的每份样本，没有采用模型评分或诊断作为标准答案。</label>
+    <p class="muted">本页含参考答案和隐藏用例，仅供授权标注人员在本机使用。进度暂存在当前浏览器，导出只包含已确认的标注。请定期导出并备份，同一份样本由一名标注人员提交。</p>
+  </footer>
+</main>
+<template id="tag">
+  <section class="tag stack">
+    <div class="row"><h3></h3><label><input type="checkbox" class="potential">潜在问题</label><button class="push" type="button">移除</button></div>
+    <div class="grid">
+      <label>一级类别<select class="category" required><option value="">选择类别</option></select></label>
+      <label>二级类型<select class="subtype" required></select></label>
+      <label>起始行<input type="number" class="start" min="1"></label>
+      <label>结束行<input type="number" class="end" min="1"></label>
+    </div>
+    <div class="row failures"></div>
+    <label>判断理由<input class="reason" required></label>
+    <label>证据<textarea class="proof" required rows="2" placeholder="相关源码、编译信息或失败用例表现"></textarea></label>
+    <label>修改建议<input class="suggestion"></label>
+  </section>
+</template>
+<script type="application/json" id="dataset">/*DATA*/</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const db = JSON.parse($('dataset').textContent)
+const { samples, facts, problems, standards, datasetSha256 } = db
+const key = 'codelens-review-' + datasetSha256
+const ids = Object.keys(samples).map(Number)
+let current, list, rows = {}, drafts = {}
+function node(kind, value) {
+  const el = document.createElement(kind)
+  el.textContent = value
+  return el
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify({ rows, drafts, reviewer: $('reviewer').value }))
+  } catch {
+    alert('浏览器无法暂存进度，请立即导出已完成标注。')
+  }
+}
+function count() {
+  const n = Object.keys(rows).length
+  $('count').textContent = '已完成 ' + n + ' / ' + ids.length
+  $('progress').max = ids.length
+  $('progress').value = n
+}
+function addTag(primary, tag = {}) {
+  const section = $('tag').content.firstElementChild.cloneNode(true)
+  const find = name => section.querySelector('.'+name)
+  const category = find('category'), subtype = find('subtype')
+  for (const [code, group] of Object.entries(standards.categories)) {
+    if (!primary && code === 'NO_ERROR') continue
+    category.add(new Option(group.name,code))
+  }
+  category.value = tag.category || ''
+  function sync() {
+    subtype.replaceChildren(new Option('选择类型',''))
+    const group = standards.categories[category.value]
+    if (group) for (const [code,title] of Object.entries(group.subtypes)) subtype.add(new Option(title,code))
+    const optional = ['NO_ERROR','UNKNOWN_ERROR','COMPILE_ERROR'].includes(category.value)
+    for (const name of ['start','end']) find(name).required = !optional
+    find('suggestion').required = category.value !== 'NO_ERROR'
+  }
+  sync()
+  category.onchange = sync
+  subtype.value = tag.subtype || ''
+  section.querySelector('h3').textContent = primary ? '主错误或无错误结论' : '附加诊断'
+  section.querySelector('label').hidden = primary
+  find('potential').checked = tag.verificationStatus === 'POTENTIAL'
+  const button = section.querySelector('button')
+  button.hidden = primary
+  button.onclick = () => { section.remove(); edited() }
+  for (const [name, field] of Object.entries({ start:'startLine', end:'endLine', reason:'reason', proof:'evidence', suggestion:'suggestion' })) {
+    find(name).value = tag[field] ?? ''
+  }
+  find('start').max = find('end').max = $('source').childElementCount
+  const failures = facts[current].cases.filter(c=>!['AC','NOT_RUN'].includes(c.verdict))
+  if (failures.length) find('failures').append(node('small','关联失败用例'))
+  for (const f of failures) {
+    const check = document.createElement('input')
+    check.type = 'checkbox'
+    check.value = f.caseId
+    check.checked = tag.caseIds?.includes(f.caseId) || false
+    const label = node('label','#'+f.caseId)
+    label.prepend(check)
+    find('failures').append(label)
+  }
+  $('tags').append(section)
+}
+function capture() {
+  const tags = Array.from($('tags').children, section => {
+    const field = name => section.querySelector('.'+name)
+    return {
+      category:field('category').value, subtype:field('subtype').value,
+      verificationStatus:field('potential').checked?'POTENTIAL':'CONFIRMED',
+      startLine:field('start').valueAsNumber || null, endLine:field('end').valueAsNumber || null,
+      reason:field('reason').value.trim(), evidence:field('proof').value.trim(), suggestion:field('suggestion').value.trim(),
+      caseIds:Array.from(section.querySelectorAll('.failures input:checked'), e=>Number(e.value)),
+    }
+  })
+  const marks = facts[current].compileFailed ? null :
+    Object.fromEntries(Array.from($('metrics').querySelectorAll('input'), e=>[e.name,e.value === '' ? null : e.valueAsNumber]))
+  return { sampleId:current,sourceSha256:facts[current].sourceSha256,marks,basis:$('basis').value.trim(),
+    primaryError:tags[0],secondaryErrors:tags.slice(1) }
+}
+function edited() {
+  delete rows[current]
+  drafts[current] = capture()
+  $('status').textContent = '草稿'
+  $('independent').checked = false
+  $('warning').textContent = ''
+  count()
+  save()
+}
+function render(id) {
+  current = id
+  count()
+  $('workspace').hidden = !id
+  $('empty').hidden = !!id
+  $('prev').disabled = list.indexOf(id) <= 0
+  $('next').disabled = list.indexOf(id) >= list.length-1
+  if (!id) return
+  const sample = samples[id], f = facts[id], p = problems[sample.problemId]
+  const row = drafts[id] || rows[id] || {}
+  $('status').textContent = rows[id] ? '已完成' : drafts[id] ? '草稿' : '待标注'
+  $('go').value = id
+  $('warning').textContent = ''
+  $('notice').textContent = ''
+  $('pid').textContent = '题目 #'+p.id
+  $('sid').textContent = '样本 #'+id
+  $('sha').textContent = 'SHA-256 · '+f.sourceSha256.slice(0,12)
+  $('title').textContent = p.title
+  $('task').textContent = p.description
+  $('input').textContent = p.inputSpec
+  $('output').textContent = p.outputSpec
+  $('reference').textContent = p.referenceCode
+  $('reference').parentElement.open = false
+  $('source').replaceChildren(...sample.sourceCode.trimEnd().split('\n').map(line=>node('span',line || ' ')))
+  $('log').hidden = !f.compileFailed
+  $('log').textContent = f.compileLog
+  $('result').textContent = f.compileFailed ? '编译失败 · CE' : '测试证据'
+  $('cases').replaceChildren()
+  const totals = { NORMAL:[0,0], BOUNDARY:[0,0] }
+  p.cases.forEach((test,i)=>{
+    const trial = f.cases[i]
+    totals[test.kind][1]++
+    if (trial.verdict === 'AC') totals[test.kind][0]++
+    const d = document.createElement('details')
+    const title = node('summary','#'+test.id+' · '+(test.kind==='NORMAL'?'普通':'边界')+
+      ' · '+test.feature+' · '+trial.verdict)
+    title.className = trial.verdict==='AC'?'passed':trial.verdict==='NOT_RUN'?'muted':'failed'
+    const box = document.createElement('div')
+    box.className = 'evidence'
+    for (const [name,value] of [['输入',test.inputData],['预期输出',test.expectedOutput],['实际输出',trial.actualOutput]]) {
+      const col = node('div',name)
+      col.append(node('pre',value===null?'—':JSON.stringify(value)))
+      box.append(col)
+    }
+    d.append(title,box)
+    $('cases').append(d)
+  })
+  $('rule').textContent = f.compileFailed?'仅填写诊断，数值分项留空。':
+    '普通通过 '+totals.NORMAL.join('/')+' · 边界通过 '+totals.BOUNDARY.join('/')+'。请独立评定以下七项，按整数给分。'
+  $('metrics').replaceChildren()
+  if (!f.compileFailed) {
+    for (const name of ['algorithm','control','data','naming','format','structure','brevity']) {
+      const metric = standards.metrics[name]
+      const label = node('label',metric.title+' / '+metric.max)
+      const input = document.createElement('input')
+      Object.assign(input,{ type:'number',min:0,max:metric.max,required:true,name,value:row.marks?.[name] ?? '' })
+      label.append(input)
+      $('metrics').append(label)
+    }
+  }
+  $('basisBox').hidden = $('basis').disabled = f.compileFailed
+  $('basis').value = row.basis || ''
+  $('tags').replaceChildren()
+  addTag(true,row.primaryError)
+  for (const tag of row.secondaryErrors || []) addTag(false,tag)
+  scrollTo(0,0)
+}
+function select(preferred) {
+  list = ids.filter(i => (!$('filter').value || samples[i].problemId===Number($('filter').value))
+    && (!$('state').value || ($('state').value==='done')===!!rows[i]))
+  render(list.includes(preferred)?preferred:list[0])
+}
+function validate(row) {
+  const primary = row.primaryError, ce = facts[current].compileFailed
+  const failed = facts[current].cases.some(t=>!['AC','NOT_RUN'].includes(t.verdict))
+  if (ce !== (primary.category==='COMPILE_ERROR')) return '主错误必须与编译结果一致。'
+  if (!ce && !row.basis) return '请填写评分依据。'
+  if (failed && ['NO_ERROR','STYLE_ERROR'].includes(primary.category)) return '请优先标注导致执行失败的问题。'
+  if (primary.category==='NO_ERROR' && row.secondaryErrors.some(t=>t.verificationStatus==='CONFIRMED')) return '无错误与已确认错误不能并存。'
+  const keys = new Set()
+  for (const tag of [primary,...row.secondaryErrors]) {
+    const {category,subtype,startLine,endLine} = tag
+    if (!tag.reason || !tag.evidence || (!tag.suggestion && category!=='NO_ERROR')) return '请填写判断理由、证据和适用的建议。'
+    if (!ce && category==='COMPILE_ERROR') return '本样本编译成功。'
+    if (!!startLine!==!!endLine || endLine<startLine) return '请检查起始行和结束行。'
+    const noCases = tag.verificationStatus==='POTENTIAL' || ['COMPILE_ERROR','STYLE_ERROR','NO_ERROR'].includes(category)
+    if (noCases && tag.caseIds.length) return '编译、风格、无错误或潜在问题不能关联失败用例。'
+    if (!noCases && !tag.caseIds.length) return '请勾选支持本次诊断的失败用例。'
+    const limit = {TIME_LIMIT_EXCEEDED:'TLE',MEMORY_LIMIT_EXCEEDED:'MLE',OUTPUT_LIMIT_EXCEEDED:'OLE'}
+    const expected = category==='RUNTIME_ERROR'?'RE':limit[subtype]
+    if (expected && tag.caseIds.some(id=>facts[current].cases.find(t=>t.caseId===id).verdict!==expected))
+      return '该错误只能关联 '+expected+' 用例。'
+    if (tag.caseIds.length > primary.caseIds.length || (tag.caseIds.length === primary.caseIds.length
+        && tag.caseIds[0] < primary.caseIds[0])) return '请按失败用例数量和顺序确定主错误。'
+    const k = [category,subtype,startLine,endLine].join(':')
+    if (keys.has(k)) return '存在重复诊断。'
+    keys.add(k)
+  }
+}
+$('form').oninput = edited
+$('add').onclick = () => { addTag(false); edited() }
+$('draft').onclick = () => { edited(); $('notice').textContent='已暂存为草稿，确认后才会导出。' }
+$('form').onsubmit = event => {
+  event.preventDefault()
+  const row = capture(), error = validate(row)
+  if (error) {
+    $('warning').textContent=error
+    $('warning').focus()
+    return
+  }
+  const next = list[list.indexOf(current)+1]
+  rows[current] = row
+  delete drafts[current]
+  $('independent').checked = false
+  save()
+  select(next || current)
+  $('notice').textContent='已确认样本 #'+row.sampleId+'。请定期导出。'
+}
+$('version').textContent = db.manifest.version+' · 评分标准 '+standards.version
+for (const p of Object.values(problems)) $('filter').add(new Option(p.id+' · '+p.title,p.id))
+$('filter').onchange = $('state').onchange = () => select()
+$('prev').onclick = () => render(list[list.indexOf(current)-1])
+$('next').onclick = () => render(list[list.indexOf(current)+1])
+$('go').onchange = () => {
+  const sid=Number($('go').value)
+  if (!ids.includes(sid)) { alert('没有该样本编号'); $('go').value=current || ''; return }
+  $('state').value=$('filter').value=''
+  select(sid)
+}
+$('reviewer').oninput = () => { $('independent').checked=false; save() }
+$('export').onclick = () => {
+  const reviewer = $('reviewer').value.trim()
+  if (!reviewer || !$('independent').checked || !Object.keys(rows).length) {
+    alert('请填写标注人代号、确认至少一份样本，并勾选页底的独立审核声明。')
+    return
+  }
+  const content = { datasetSha256,reviewer,independent:true,entries:Object.values(rows) }
+  const link = document.createElement('a')
+  link.download = db.manifest.version+'-'+reviewer+'-'+content.entries.length+'.json'
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(content,null,2)],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+$('restore').onclick = () => $('file').click()
+$('file').onchange = async () => {
+  const file = $('file').files[0]
+  if (!file) return
+  try {
+    const data = JSON.parse(await file.text())
+    if (data.datasetSha256!==datasetSha256 || !data.independent || !data.reviewer) throw Error('版本或标注信息不符')
+    const restored = {}
+    for (const row of data.entries) {
+      const id = row.sampleId
+      if (restored[id] || facts[id]?.sourceSha256!==row.sourceSha256 || !ids.includes(id)) throw Error('无效或重复编号')
+      restored[id] = row
+    }
+    if (!confirm('导入将替换浏览器中的标注和草稿，请确认已经备份。')) return
+    rows=restored
+    drafts={}
+    $('reviewer').value=data.reviewer
+    $('independent').checked=false
+    save()
+    select()
+  } catch(err) { alert('无法导入：'+err.message) }
+  finally { $('file').value='' }
+}
+try {
+  const last = JSON.parse(localStorage.getItem(key))
+  if (last) {
+    rows=last.rows
+    drafts=last.drafts
+    $('reviewer').value=last.reviewer
+  }
+} catch { $('notice').textContent='浏览器暂存不可用，请定期导出。' }
+select(ids.find(i=>!rows[i]))
+</script>
+</html>

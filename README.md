@@ -13,6 +13,7 @@ CodeLens 面向 C++17 程序设计教学。学生可以在线编写代码、提�
 ```text
 CodeLens/
 ├── backend/       Spring Boot 后端、评测逻辑与测试
+├── benchmark/     C++17 候选样本、编译证据与离线标注工具
 ├── frontend/      学生端、教师端与浏览器测试
 ├── docker/        C++17 判题镜像与执行脚本
 ├── sql/           MySQL 建表脚本
@@ -66,7 +67,7 @@ npm --prefix frontend run demo
 
 后端接口测试和浏览器测试默认使用独立的临时 MySQL 容器，请保持 Docker 运行。真实判题测试需先构建判题镜像并设置 `TEST_DOCKER=true`。Windows 下将 `./backend/mvnw` 换为 `.\backend\mvnw.cmd`。
 
-[前端使用说明](docs/frontend.md) · [接口与评分约定](docs/api.md) · [实验统计口径](docs/experiment.md) · [开发计划](PLAN.md)
+[前端使用说明](docs/frontend.md) · [接口与评分约定](docs/api.md) · [Benchmark 与人工标注](docs/benchmark.md) · [实验统计口径](docs/experiment.md) · [开发计划](PLAN.md)
 
 ## 评分
 | 评分维度 | 满分 | 评分依据 | 求和示例 |
