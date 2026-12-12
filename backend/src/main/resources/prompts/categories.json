@@ -1,0 +1,86 @@
+{
+  "COMPILE_ERROR": {
+    "name": "编译错误",
+    "subtypes": {
+      "SYNTAX_ERROR": "语法错误",
+      "TYPE_ERROR": "类型错误",
+      "UNDECLARED_IDENTIFIER": "标识符未声明",
+      "HEADER_ERROR": "头文件错误",
+      "LINK_ERROR": "链接错误",
+      "OTHER_COMPILE_ERROR": "其他编译错误"
+    }
+  },
+  "RUNTIME_ERROR": {
+    "name": "运行错误",
+    "subtypes": {
+      "DIVISION_BY_ZERO": "除零错误",
+      "INVALID_MEMORY_ACCESS": "非法内存访问",
+      "ARRAY_OUT_OF_BOUNDS": "数组越界",
+      "STACK_OVERFLOW": "栈溢出",
+      "OTHER_RUNTIME_ERROR": "其他运行错误"
+    }
+  },
+  "LOGIC_ERROR": {
+    "name": "逻辑错误",
+    "subtypes": {
+      "ALGORITHM_ERROR": "算法思路错误",
+      "CONDITION_ERROR": "条件判断错误",
+      "LOOP_ERROR": "循环逻辑错误",
+      "INITIALIZATION_ERROR": "初始化错误",
+      "STATE_UPDATE_ERROR": "状态更新错误",
+      "CALCULATION_ERROR": "计算公式错误",
+      "OTHER_LOGIC_ERROR": "其他逻辑错误"
+    }
+  },
+  "BOUNDARY_ERROR": {
+    "name": "边界错误",
+    "subtypes": {
+      "OFF_BY_ONE": "下标或循环边界偏差",
+      "MIN_CASE_OMISSION": "遗漏最小输入",
+      "MAX_CASE_OMISSION": "遗漏最大输入",
+      "ZERO_CASE_OMISSION": "遗漏零值情况",
+      "SPECIAL_CASE_OMISSION": "遗漏特殊输入",
+      "NUMERIC_OVERFLOW": "数值溢出",
+      "OTHER_BOUNDARY_ERROR": "其他边界错误"
+    }
+  },
+  "PERFORMANCE_ERROR": {
+    "name": "性能错误",
+    "subtypes": {
+      "TIME_LIMIT_EXCEEDED": "时间超限",
+      "MEMORY_LIMIT_EXCEEDED": "内存超限",
+      "OUTPUT_LIMIT_EXCEEDED": "输出超限"
+    }
+  },
+  "IO_ERROR": {
+    "name": "输入输出错误",
+    "subtypes": {
+      "INPUT_FORMAT_ERROR": "输入读取错误",
+      "OUTPUT_FORMAT_ERROR": "输出格式错误",
+      "MISSING_OUTPUT": "缺少输出",
+      "EXTRA_OUTPUT": "多余输出"
+    }
+  },
+  "STYLE_ERROR": {
+    "name": "代码风格问题",
+    "subtypes": {
+      "NAMING_ISSUE": "命名不规范",
+      "READABILITY_ISSUE": "可读性差",
+      "FORMAT_ISSUE": "代码排版问题",
+      "REDUNDANT_CODE": "冗余代码",
+      "STRUCTURE_ISSUE": "代码结构不合理"
+    }
+  },
+  "UNKNOWN_ERROR": {
+    "name": "未知错误",
+    "subtypes": {
+      "UNDETERMINED": "已发现异常但无法可靠确定原因"
+    }
+  },
+  "NO_ERROR": {
+    "name": "未发现明确问题",
+    "subtypes": {
+      "NONE": "未发现明确问题"
+    }
+  }
+}

@@ -1,0 +1,587 @@
+[
+  {
+    "code": "SUM",
+    "title": "整数求和",
+    "description": "计算两个整数的和。",
+    "inputSpec": "两个绝对值不超过 2000000000 的整数。",
+    "outputSpec": "输出其和。",
+    "cases": [
+      {
+        "inputData": "3 5\n",
+        "expectedOutput": "8",
+        "kind": "NORMAL",
+        "visible": true,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "9 -2\n",
+        "expectedOutput": "7",
+        "kind": "NORMAL",
+        "visible": false,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "0 0\n",
+        "expectedOutput": "0",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "零值"
+      },
+      {
+        "inputData": "2000000000 2000000000\n",
+        "expectedOutput": "4000000000",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "最大规模"
+      }
+    ],
+    "examples": [
+      {
+        "kind": "AC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    cout << a + b;\n    return 0;\n}\n",
+        "outputs": [
+          "8",
+          "7",
+          "0",
+          "4000000000"
+        ],
+        "subtype": "NONE",
+        "reason": "全部测试通过",
+        "suggestion": "继续用极端输入验证程序",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "CE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long a, b;\n    cinn >> a >> b;\n    cout << a + b;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "UNDECLARED_IDENTIFIER",
+        "reason": "输入流名称 cinn 未声明",
+        "suggestion": "检查标准输入流名称的拼写",
+        "line": 7,
+        "extraStyle": false
+      },
+      {
+        "kind": "LOGIC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long a, b;\n    cin >> a >> b;\n    cout << a - b;\n    return 0;\n}\n",
+        "outputs": [
+          "-2",
+          "11",
+          "0",
+          "0"
+        ],
+        "subtype": "CALCULATION_ERROR",
+        "reason": "计算表达式与题意不符",
+        "suggestion": "逐步核对表达式和样例结果",
+        "line": 8,
+        "extraStyle": false
+      },
+      {
+        "kind": "BOUNDARY",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int a, b;\n    cin >> a >> b;\n    cout << a + b;\n    return 0;\n}\n",
+        "outputs": [
+          "8",
+          "7",
+          "0",
+          "-294967296"
+        ],
+        "subtype": "NUMERIC_OVERFLOW",
+        "reason": "两个较大整数相加时结果可能超出 int 范围",
+        "suggestion": "使用 long long 存储操作数并执行加法",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "RE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    abort();\n    long long a, b;\n    cin >> a >> b;\n    cout << a + b;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "OTHER_RUNTIME_ERROR",
+        "reason": "程序主动异常终止",
+        "suggestion": "删除无条件终止并检查异常处理路径",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "STYLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int x,y;cin>>x>>y;cout<<1LL*x+y;\n    return 0;\n}\n",
+        "outputs": [
+          "8",
+          "7",
+          "0",
+          "4000000000"
+        ],
+        "subtype": "NAMING_ISSUE",
+        "reason": "单字母变量和密集表达式影响可读性",
+        "suggestion": "采用有意义的变量名并拆分语句",
+        "line": 6,
+        "extraStyle": false
+      }
+    ]
+  },
+  {
+    "code": "MAX",
+    "title": "最大元素",
+    "description": "找出序列中的最大元素。",
+    "inputSpec": "首个整数 n 为 1 到 1000，随后为 n 个范围在 [-1000,1000] 的整数。",
+    "outputSpec": "输出最大元素。",
+    "cases": [
+      {
+        "inputData": "3 4 2 3\n",
+        "expectedOutput": "4",
+        "kind": "NORMAL",
+        "visible": true,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "4 1 6 9 2\n",
+        "expectedOutput": "9",
+        "kind": "NORMAL",
+        "visible": false,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "1 -4\n",
+        "expectedOutput": "-4",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "最小规模"
+      },
+      {
+        "inputData": "3 2 1 7\n",
+        "expectedOutput": "7",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "末尾极值"
+      }
+    ],
+    "examples": [
+      {
+        "kind": "AC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, best = -1001;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        best = max(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [
+          "4",
+          "9",
+          "-4",
+          "7"
+        ],
+        "subtype": "NONE",
+        "reason": "全部测试通过",
+        "suggestion": "继续用极端输入验证程序",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "CE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, best = -1001;\n    cinn >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        best = max(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "UNDECLARED_IDENTIFIER",
+        "reason": "输入流名称 cinn 未声明",
+        "suggestion": "检查标准输入流名称的拼写",
+        "line": 7,
+        "extraStyle": false
+      },
+      {
+        "kind": "LOGIC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, best = -1001;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        best = min(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [
+          "-1001",
+          "-1001",
+          "-1001",
+          "-1001"
+        ],
+        "subtype": "CALCULATION_ERROR",
+        "reason": "计算表达式与题意不符",
+        "suggestion": "逐步核对表达式和样例结果",
+        "line": 10,
+        "extraStyle": true
+      },
+      {
+        "kind": "BOUNDARY",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, best = -1001;\n    cin >> n;\n    for (int i = 0; i < n - 1; ++i) {\n        cin >> x;\n        best = max(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [
+          "4",
+          "9",
+          "-1001",
+          "2"
+        ],
+        "subtype": "OFF_BY_ONE",
+        "reason": "循环提前停止，漏掉序列末尾的数字",
+        "suggestion": "让循环执行 n 次，检查单元素输入",
+        "line": 8,
+        "extraStyle": false
+      },
+      {
+        "kind": "RE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    abort();\n    int n, x, best = -1001;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        best = max(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "OTHER_RUNTIME_ERROR",
+        "reason": "程序主动异常终止",
+        "suggestion": "删除无条件终止并检查异常处理路径",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "TLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    for (;;) { asm volatile(\"\" ::: \"memory\"); }\n    int n, x, best = -1001;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        best = max(best, x);\n    }\n    cout << best;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "TIME_LIMIT_EXCEEDED",
+        "reason": "循环缺少退出条件",
+        "suggestion": "确保每次循环都朝终止条件推进",
+        "line": 6,
+        "extraStyle": false
+      }
+    ]
+  },
+  {
+    "code": "EVEN",
+    "title": "统计偶数",
+    "description": "统计序列中偶数的个数。",
+    "inputSpec": "首个整数 n 为 1 到 1000，随后为 n 个范围在 [-1000,1000] 的整数。",
+    "outputSpec": "输出偶数个数。",
+    "cases": [
+      {
+        "inputData": "3 2 8 3\n",
+        "expectedOutput": "2",
+        "kind": "NORMAL",
+        "visible": true,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "4 7 4 3 5\n",
+        "expectedOutput": "1",
+        "kind": "NORMAL",
+        "visible": false,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "1 0\n",
+        "expectedOutput": "1",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "零值"
+      },
+      {
+        "inputData": "3 -2 0 2\n",
+        "expectedOutput": "3",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "包含负数与零"
+      }
+    ],
+    "examples": [
+      {
+        "kind": "AC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, count = 0;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        if (x % 2 == 0) ++count;\n    }\n    cout << count;\n    return 0;\n}\n",
+        "outputs": [
+          "2",
+          "1",
+          "1",
+          "3"
+        ],
+        "subtype": "NONE",
+        "reason": "全部测试通过",
+        "suggestion": "继续用极端输入验证程序",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "CE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, count = 0;\n    cinn >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        if (x % 2 == 0) ++count;\n    }\n    cout << count;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "UNDECLARED_IDENTIFIER",
+        "reason": "输入流名称 cinn 未声明",
+        "suggestion": "检查标准输入流名称的拼写",
+        "line": 7,
+        "extraStyle": false
+      },
+      {
+        "kind": "LOGIC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, count = 0;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        if (x % 2 != 0) ++count;\n    }\n    cout << count;\n    return 0;\n}\n",
+        "outputs": [
+          "1",
+          "3",
+          "0",
+          "0"
+        ],
+        "subtype": "CALCULATION_ERROR",
+        "reason": "计算表达式与题意不符",
+        "suggestion": "逐步核对表达式和样例结果",
+        "line": 10,
+        "extraStyle": false
+      },
+      {
+        "kind": "BOUNDARY",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int n, x, count = 0;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        if (x != 0 && x % 2 == 0) ++count;\n    }\n    cout << count;\n    return 0;\n}\n",
+        "outputs": [
+          "2",
+          "1",
+          "0",
+          "2"
+        ],
+        "subtype": "ZERO_CASE_OMISSION",
+        "reason": "判断条件排除了零，零也属于偶数",
+        "suggestion": "检查取余条件并移除对零的排除",
+        "line": 10,
+        "extraStyle": false
+      },
+      {
+        "kind": "RE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    abort();\n    int n, x, count = 0;\n    cin >> n;\n    for (int i = 0; i < n; ++i) {\n        cin >> x;\n        if (x % 2 == 0) ++count;\n    }\n    cout << count;\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "OTHER_RUNTIME_ERROR",
+        "reason": "程序主动异常终止",
+        "suggestion": "删除无条件终止并检查异常处理路径",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "STYLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int a,b,c=0;cin>>a;while(a--){cin>>b;c+=b%2==0;}cout<<c;\n    return 0;\n}\n",
+        "outputs": [
+          "2",
+          "1",
+          "1",
+          "3"
+        ],
+        "subtype": "NAMING_ISSUE",
+        "reason": "单字母变量和密集表达式影响可读性",
+        "suggestion": "采用有意义的变量名并拆分语句",
+        "line": 6,
+        "extraStyle": false
+      }
+    ]
+  },
+  {
+    "code": "ABS",
+    "title": "绝对值",
+    "description": "计算有符号整数的绝对值。",
+    "inputSpec": "一个 32 位有符号整数。",
+    "outputSpec": "输出绝对值。",
+    "cases": [
+      {
+        "inputData": "-6\n",
+        "expectedOutput": "6",
+        "kind": "NORMAL",
+        "visible": true,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "9\n",
+        "expectedOutput": "9",
+        "kind": "NORMAL",
+        "visible": false,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "0\n",
+        "expectedOutput": "0",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "零值"
+      },
+      {
+        "inputData": "-2147483648\n",
+        "expectedOutput": "2147483648",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "最小整数"
+      }
+    ],
+    "examples": [
+      {
+        "kind": "AC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long number;\n    cin >> number;\n    cout << (number < 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [
+          "6",
+          "9",
+          "0",
+          "2147483648"
+        ],
+        "subtype": "NONE",
+        "reason": "全部测试通过",
+        "suggestion": "继续用极端输入验证程序",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "CE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long number;\n    cinn >> number;\n    cout << (number < 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "UNDECLARED_IDENTIFIER",
+        "reason": "输入流名称 cinn 未声明",
+        "suggestion": "检查标准输入流名称的拼写",
+        "line": 7,
+        "extraStyle": false
+      },
+      {
+        "kind": "LOGIC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    long long number;\n    cin >> number;\n    cout << (number > 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [
+          "-6",
+          "-9",
+          "0",
+          "-2147483648"
+        ],
+        "subtype": "CALCULATION_ERROR",
+        "reason": "计算表达式与题意不符",
+        "suggestion": "逐步核对表达式和样例结果",
+        "line": 8,
+        "extraStyle": false
+      },
+      {
+        "kind": "BOUNDARY",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int number;\n    cin >> number;\n    cout << (number < 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [
+          "6",
+          "9",
+          "0",
+          "-2147483648"
+        ],
+        "subtype": "NUMERIC_OVERFLOW",
+        "reason": "最小负整数取反无法用相同宽度的有符号整数表示",
+        "suggestion": "先扩展到 64 位再取反",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "RE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    abort();\n    long long number;\n    cin >> number;\n    cout << (number < 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "OTHER_RUNTIME_ERROR",
+        "reason": "程序主动异常终止",
+        "suggestion": "删除无条件终止并检查异常处理路径",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "TLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    for (;;) { asm volatile(\"\" ::: \"memory\"); }\n    long long number;\n    cin >> number;\n    cout << (number < 0 ? -number : number);\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "TIME_LIMIT_EXCEEDED",
+        "reason": "循环缺少退出条件",
+        "suggestion": "确保每次循环都朝终止条件推进",
+        "line": 6,
+        "extraStyle": false
+      }
+    ]
+  },
+  {
+    "code": "LEAP",
+    "title": "闰年判断",
+    "description": "按照公历规则判断给定年份是否为闰年。",
+    "inputSpec": "一个 1 到 9999 的年份。",
+    "outputSpec": "闰年输出 1，其他年份输出 0。",
+    "cases": [
+      {
+        "inputData": "2024\n",
+        "expectedOutput": "1",
+        "kind": "NORMAL",
+        "visible": true,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "2023\n",
+        "expectedOutput": "0",
+        "kind": "NORMAL",
+        "visible": false,
+        "feature": "普通输入"
+      },
+      {
+        "inputData": "1900\n",
+        "expectedOutput": "0",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "整百年"
+      },
+      {
+        "inputData": "2000\n",
+        "expectedOutput": "1",
+        "kind": "BOUNDARY",
+        "visible": false,
+        "feature": "世纪闰年"
+      }
+    ],
+    "examples": [
+      {
+        "kind": "AC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int year;\n    cin >> year;\n    cout << (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0));\n    return 0;\n}\n",
+        "outputs": [
+          "1",
+          "0",
+          "0",
+          "1"
+        ],
+        "subtype": "NONE",
+        "reason": "全部测试通过",
+        "suggestion": "继续用极端输入验证程序",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "CE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int year;\n    cinn >> year;\n    cout << (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0));\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "UNDECLARED_IDENTIFIER",
+        "reason": "输入流名称 cinn 未声明",
+        "suggestion": "检查标准输入流名称的拼写",
+        "line": 7,
+        "extraStyle": false
+      },
+      {
+        "kind": "LOGIC",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int year;\n    cin >> year;\n    cout << (year % 400 == 0 || (year % 4 != 0 && year % 100 != 0));\n    return 0;\n}\n",
+        "outputs": [
+          "0",
+          "1",
+          "0",
+          "1"
+        ],
+        "subtype": "CALCULATION_ERROR",
+        "reason": "计算表达式与题意不符",
+        "suggestion": "逐步核对表达式和样例结果",
+        "line": 8,
+        "extraStyle": false
+      },
+      {
+        "kind": "BOUNDARY",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int year;\n    cin >> year;\n    cout << (year % 400 == 0 || (year % 4 == 0));\n    return 0;\n}\n",
+        "outputs": [
+          "1",
+          "0",
+          "1",
+          "1"
+        ],
+        "subtype": "SPECIAL_CASE_OMISSION",
+        "reason": "判断条件忽略了整百年规则",
+        "suggestion": "单独检查能被 100 和 400 整除的年份",
+        "line": 8,
+        "extraStyle": false
+      },
+      {
+        "kind": "STYLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    int x;cin>>x;cout<<(!(x%400)||(!(x%4)&&x%100));\n    return 0;\n}\n",
+        "outputs": [
+          "1",
+          "0",
+          "0",
+          "1"
+        ],
+        "subtype": "NAMING_ISSUE",
+        "reason": "单字母变量和密集表达式影响可读性",
+        "suggestion": "采用有意义的变量名并拆分语句",
+        "line": 6,
+        "extraStyle": false
+      },
+      {
+        "kind": "TLE",
+        "source": "#include <iostream>\n#include <algorithm>\n#include <cstdlib>\nusing namespace std;\nint main() {\n    for (;;) { asm volatile(\"\" ::: \"memory\"); }\n    int year;\n    cin >> year;\n    cout << (year % 400 == 0 || (year % 4 == 0 && year % 100 != 0));\n    return 0;\n}\n",
+        "outputs": [],
+        "subtype": "TIME_LIMIT_EXCEEDED",
+        "reason": "循环缺少退出条件",
+        "suggestion": "确保每次循环都朝终止条件推进",
+        "line": 6,
+        "extraStyle": false
+      }
+    ]
+  }
+]

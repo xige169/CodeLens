@@ -1,0 +1,42 @@
+package com.aijudge.evaluation;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.web.bind.annotation.*;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+@RestController
+@RequestMapping("/api/v1")
+public class Standards {
+    public static final String VERSION = "1.0";
+    public static final String PROMPT = "1.0";
+    public record Category(String name, Map<String,String> subtypes) {}
+    public record Metric(String dimension, String title, int max) {}
+    public static final Map<String,Metric> METRICS = Map.of(
+            "algorithm",new Metric("logic","算法思路",8), "control",new Metric("logic","控制流程",6),
+            "data",new Metric("logic","数据处理",6), "naming",new Metric("quality","命名与可读性",3),
+            "format",new Metric("quality","编码规范",2), "structure",new Metric("quality","结构与可维护性",3),
+            "brevity",new Metric("quality","简洁性",2));
+    public final Map<String,Category> categories;
+    final String prompt;
+
+    public Standards(JsonMapper json) throws IOException {
+        categories = json.readValue(new ClassPathResource("prompts/categories.json").getContentAsByteArray(),
+                new TypeReference<Map<String,Category>>() {});
+        prompt = new ClassPathResource("prompts/review.txt").getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    @GetMapping("/error-categories")
+    public Map<String,Object> categories() { return Map.of("version",VERSION,"categories",categories); }
+
+    @GetMapping("/evaluation-standards")
+    public Map<String,Object> rubric() {
+        return Map.of("version",VERSION, "metrics",METRICS,
+                "weights",Map.of("correctness",50,"boundary",20,"logic",20,"quality",10),
+                "correctness","普通用例通过率","boundary","边界用例通过率仅作为边界意识的代理指标",
+                "compileFailure","只做诊断与反馈，不计数值分");
+    }
+}

@@ -1,0 +1,32 @@
+server:
+  address: ${BIND_ADDRESS:127.0.0.1}
+  port: ${PORT:8080}
+  servlet:
+    session:
+      cookie:
+        same-site: strict
+        http-only: true
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/ai_judge?characterEncoding=utf8&connectionTimeZone=Asia/Shanghai}
+    username: ${DB_USER:ai_judge}
+    password: ${DB_PASSWORD:}
+  sql.init.mode: always
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+springdoc:
+  swagger-ui:
+    display-request-duration: true
+app:
+  teacher: ${TEACHER_USERNAME:teacher}
+  teacher-password: ${TEACHER_PASSWORD:}
+  seed: ${SEED_DEMO:true}
+  judge-mode: ${JUDGE_MODE:MOCK}
+  llm-mode: ${LLM_MODE:MOCK}
+  model: ${LLM_MODEL:}
+  base-url: ${LLM_BASE_URL:}
+  api-key: ${LLM_API_KEY:}
+  image: ${JUDGE_IMAGE:ai-judge-cpp:1}

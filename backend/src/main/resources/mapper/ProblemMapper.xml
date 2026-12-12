@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.aijudge.problem.ProblemMapper">
+
+  <select id="find" resultType="com.aijudge.problem.Problem">
+    SELECT * FROM problem WHERE id=#{id} <if test="lock">FOR UPDATE</if>
+  </select>
+  <sql id="scope">FROM problem <if test="!teacher">WHERE status='PUBLISHED'</if></sql>
+  <select id="list" resultType="com.aijudge.problem.Problem">
+    SELECT * <include refid="scope"/> ORDER BY id LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="count" resultType="long">SELECT COUNT(*) <include refid="scope"/></select>
+  <select id="fixture" resultType="long">SELECT id FROM problem WHERE fixture_code=#{code}</select>
+  <insert id="create" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+    INSERT INTO problem(teacher_id,title,description,difficulty,input_spec,output_spec,time_limit_ms,memory_mb,fixture_code)
+    VALUES (#{teacherId},#{p.title},#{p.description},#{p.difficulty},#{p.inputSpec},#{p.outputSpec},
+            COALESCE(#{p.timeLimitMs},2000),COALESCE(#{p.memoryMb},256),#{fixtureCode})
+  </insert>
+  <update id="edit">
+    UPDATE problem SET title=#{p.title},description=#{p.description},difficulty=#{p.difficulty},
+      input_spec=#{p.inputSpec},output_spec=#{p.outputSpec},time_limit_ms=COALESCE(#{p.timeLimitMs},2000),
+      memory_mb=COALESCE(#{p.memoryMb},256),revision=revision+1 WHERE id=#{id}
+  </update>
+  <update id="reference">UPDATE problem SET reference_code=#{code},revision=revision+1 WHERE id=#{id}</update>
+  <update id="status">UPDATE problem SET status=#{status} WHERE id=#{id}</update>
+  <update id="revise">UPDATE problem SET revision=revision+1 WHERE id=#{id}</update>
+  <select id="findCase" resultType="com.aijudge.testcase.TestCase">
+    SELECT * FROM test_case WHERE id=#{id}
+  </select>
+  <select id="cases" resultType="com.aijudge.testcase.TestCase">
+    SELECT * FROM test_case WHERE problem_id=#{problemId}
+    <if test="kind != null">AND kind=#{kind}</if>
+    <if test="visible != null">AND visible=#{visible}</if>
+    ORDER BY id
+  </select>
+  <insert id="addCase" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+    INSERT INTO test_case(problem_id,input_data,expected_output,kind,visible,feature)
+    VALUES (#{problemId},#{c.inputData},#{c.expectedOutput},#{c.kind},#{c.visible},#{c.feature})
+  </insert>
+  <update id="editCase">
+    UPDATE test_case SET input_data=#{c.inputData},expected_output=#{c.expectedOutput},
+      kind=#{c.kind},visible=#{c.visible},feature=#{c.feature} WHERE id=#{id}
+  </update>
+  <delete id="removeCase">DELETE FROM test_case WHERE id=#{id}</delete>
+  <delete id="clearCases">DELETE FROM test_case WHERE problem_id=#{problemId}</delete>
+</mapper>

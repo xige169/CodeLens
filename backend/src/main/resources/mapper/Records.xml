@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.aijudge.submission.Records">
+
+  <insert id="submit" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+    INSERT INTO submission(student_id,problem_id,revision,language,source_code,source_hash,snapshot)
+    VALUES (#{studentId},#{problemId},#{revision},'CPP17',#{source},#{hash},#{snapshot})
+  </insert>
+  <insert id="enqueue" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+    INSERT INTO evaluation(submission_id,judge_id,strategy,status,judge_mode,llm_mode,rule_version,prompt_version)
+    VALUES (#{submissionId},#{judgeId},'RULE_LLM','PENDING',#{judgeMode},#{llmMode},#{rule},#{prompt})
+  </insert>
+  <select id="submission" resultType="com.aijudge.submission.Records$Submission">
+    SELECT * FROM submission WHERE id=#{id}
+  </select>
+  <sql id="entry">
+    SELECT e.*,s.student_id,s.problem_id FROM evaluation e JOIN submission s ON s.id=e.submission_id
+  </sql>
+  <select id="entry" resultType="com.aijudge.submission.Records$Entry">
+    <include refid="entry"/> WHERE e.id=#{id}
+  </select>
+  <select id="latest" resultType="com.aijudge.submission.Records$Entry">
+    <include refid="entry"/> WHERE s.id=#{submissionId} ORDER BY e.id DESC LIMIT 1
+  </select>
+  <select id="next" resultType="long">SELECT MIN(id) FROM evaluation WHERE status='PENDING'</select>
+  <update id="claim">UPDATE evaluation SET status=CASE WHEN judge_id IS NULL THEN 'COMPILING' ELSE 'EVALUATING' END
+    WHERE id=#{id} AND status='PENDING'</update>
+  <update id="running">UPDATE evaluation SET status='RUNNING' WHERE id=#{id}</update>
+  <update id="interrupted">
+    UPDATE evaluation SET status='FAILED',failure='评测因服务重启中断',finished_at=CURRENT_TIMESTAMP(6)
+    WHERE status IN ('COMPILING','RUNNING','EVALUATING')
+  </update>
+  <insert id="saveJudge" useGeneratedKeys="true" keyProperty="key.id" keyColumn="id">
+    INSERT INTO judge_result(submission_id,judge_mode,verdict,compile_log,environment,summary)
+    VALUES (#{submissionId},#{mode},#{result.verdict},#{result.compileLog},#{result.environment},#{summary})
+  </insert>
+  <insert id="saveTrial">
+    INSERT INTO judge_case_result(judge_id,case_id,verdict,actual_output,elapsed_ms,memory_kb)
+    VALUES (#{judgeId},#{trial.caseId},#{trial.verdict},#{trial.actualOutput},#{trial.elapsedMs},#{trial.memoryKb})
+  </insert>
+  <update id="attach">UPDATE evaluation SET judge_id=#{judgeId},status='EVALUATING' WHERE id=#{id}</update>
+  <insert id="dimension">
+    INSERT INTO evaluation_dimension(evaluation_id,dimension,score,maximum,basis)
+    VALUES (#{id},#{name},#{score},#{maximum},#{basis})
+  </insert>
+  <insert id="error">
+    INSERT INTO evaluation_error(evaluation_id,category,subtype,is_primary,verification_status,details)
+    VALUES (#{id},#{category},#{subtype},#{primary},#{verification},#{details})
+  </insert>
+  <insert id="feedback">
+    INSERT INTO evaluation_feedback(evaluation_id,feedback) VALUES (#{id},#{body})
+  </insert>
+  <insert id="logCall">
+    INSERT INTO llm_call_log(evaluation_id,model_name,prompt_version,request_body,response_body,elapsed_ms,status)
+    VALUES (#{id},#{call.model},#{prompt},#{call.request},#{call.response},#{call.elapsedMs},#{call.status})
+  </insert>
+  <update id="finish">
+    UPDATE evaluation SET status=#{status},score_valid=(#{total} IS NOT NULL),total_score=#{total},
+      diagnostic_valid=#{diagnosed},failure=#{failure},finished_at=CURRENT_TIMESTAMP(6) WHERE id=#{id}
+  </update>
+  <sql id="filter">
+    <if test="student != null">AND s.student_id=#{student}</if>
+    <if test="problem != null">AND s.problem_id=#{problem}</if>
+    <if test="f.status != null">AND e.status=#{f.status}</if>
+    <if test="f.verdict != null">AND j.verdict=#{f.verdict}</if>
+    <if test="f.strategy != null">AND e.strategy=#{f.strategy}</if>
+    <if test="f.scoreValid != null">AND e.score_valid=#{f.scoreValid}</if>
+    <if test="f.errorCategory != null">AND EXISTS (
+      SELECT 1 FROM evaluation_error er WHERE er.evaluation_id=e.id AND er.category=#{f.errorCategory}
+      AND er.verification_status='CONFIRMED')</if>
+  </sql>
+  <sql id="submissions">
+    FROM submission s JOIN evaluation e ON e.id=(SELECT MAX(l.id) FROM evaluation l WHERE l.submission_id=s.id)
+    LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
+    <include refid="filter"/>
+    <if test="f.submissionId != null">AND s.id=#{f.submissionId}</if>
+    <if test="f.startTime != null">AND s.created_at &gt;= #{f.startTime}</if>
+    <if test="f.endTime != null">AND s.created_at &lt; #{f.endTime}</if>
+  </sql>
+  <select id="submissions" resultType="com.aijudge.submission.Records$Item">
+    SELECT s.id,s.student_id,s.problem_id,s.revision,s.language,s.created_at,e.id AS evaluation_id,e.status,j.verdict
+    <include refid="submissions"/> ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="countSubmissions" resultType="long">SELECT COUNT(*) <include refid="submissions"/></select>
+  <sql id="evaluations">
+    FROM evaluation e JOIN submission s ON s.id=e.submission_id LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
+    <include refid="filter"/>
+    <if test="submission != null">AND s.id=#{submission}</if>
+    <if test="f.startTime != null">AND e.created_at &gt;= #{f.startTime}</if>
+    <if test="f.endTime != null">AND e.created_at &lt; #{f.endTime}</if>
+  </sql>
+  <select id="evaluations" resultType="com.aijudge.submission.Records$Entry">
+    SELECT e.*,s.student_id,s.problem_id <include refid="evaluations"/> ORDER BY e.id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+  <select id="countEvaluations" resultType="long">SELECT COUNT(*) <include refid="evaluations"/></select>
+  <select id="judge" resultType="com.aijudge.submission.Records$Judge">SELECT * FROM judge_result WHERE id=#{id}</select>
+  <select id="judges" resultType="com.aijudge.submission.Records$Judge">
+    SELECT * FROM judge_result WHERE submission_id=#{submissionId} ORDER BY id DESC
+  </select>
+  <select id="trials" resultType="com.aijudge.judge.JudgeExecutor$Trial">
+    SELECT case_id,verdict,actual_output,elapsed_ms,memory_kb FROM judge_case_result WHERE judge_id=#{judgeId} ORDER BY id
+  </select>
+  <select id="dimensions" resultType="com.aijudge.submission.Records$Dimension">
+    SELECT dimension,score,maximum,basis FROM evaluation_dimension WHERE evaluation_id=#{id}
+  </select>
+  <select id="errors" resultType="string">
+    SELECT details FROM evaluation_error WHERE evaluation_id=#{id} ORDER BY id
+  </select>
+  <select id="readFeedback" resultType="string">
+    SELECT feedback FROM evaluation_feedback WHERE evaluation_id=#{id}
+  </select>
+</mapper>

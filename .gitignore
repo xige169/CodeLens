@@ -1,0 +1,6 @@
+.idea/
+backend/target/
+.env
+*.log
+*.iml
+.local/
