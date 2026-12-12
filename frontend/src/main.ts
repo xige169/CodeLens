@@ -1,0 +1,26 @@
+import { createApp } from 'vue'
+import { createRouter, createWebHashHistory } from 'vue-router'
+import '@fontsource-variable/manrope/index.css'
+import '@fontsource-variable/jetbrains-mono/index.css'
+import './style.css'
+import App from './App.vue'
+
+const history = () => import('./views/HistoryView.vue')
+const manage = () => import('./views/ManageView.vue')
+const router = createRouter({
+  history: createWebHashHistory(),
+  scrollBehavior: (_, __, saved) => saved ?? { top: 0 },
+  routes: [
+    { path: '/', redirect: '/problems' },
+    { path: '/problems', component: () => import('./views/ProblemList.vue') },
+    { path: '/problems/new', component: manage, meta: { role: 'TEACHER' } },
+    { path: '/problems/:id/edit', component: manage, meta: { role: 'TEACHER' } },
+    { path: '/problems/:id', component: () => import('./views/WorkspaceView.vue'), meta: { role: 'STUDENT' } },
+    { path: '/submissions', component: history },
+    { path: '/evaluations', component: history },
+    { path: '/evaluations/:id', component: () => import('./views/ReportView.vue') },
+    { path: '/standards', component: () => import('./views/StandardsView.vue') },
+    { path: '/:pathMatch(.*)*', redirect: '/problems' },
+  ],
+})
+createApp(App).use(router).mount('#app')

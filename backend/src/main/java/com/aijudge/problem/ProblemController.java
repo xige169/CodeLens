@@ -1,6 +1,8 @@
 package com.aijudge.problem;
 
 import com.aijudge.common.*;
+import com.aijudge.config.Settings;
+import com.aijudge.judge.Fixtures;
 import com.aijudge.testcase.TestCase;
 import com.aijudge.user.User;
 import jakarta.validation.Valid;
@@ -17,15 +19,40 @@ import static com.aijudge.common.Errors.*;
 @RequestMapping("/api/v1/problems")
 public class ProblemController {
     private final ProblemMapper db;
-    public ProblemController(ProblemMapper db) { this.db = db; }
+    private final Fixtures fixtures;
+    private final Settings settings;
+    public ProblemController(ProblemMapper db, Fixtures fixtures, Settings settings) {
+        this.db = db;
+        this.fixtures = fixtures;
+        this.settings = settings;
+    }
 
     @GetMapping
     public Page<Problem.View> list(@AuthenticationPrincipal User user,
+            @RequestParam(required=false) @Size(max=200) String title,
+            @RequestParam(required=false) @Pattern(regexp="DRAFT|PUBLISHED|OFFLINE") String status,
             @RequestParam(defaultValue="1") @Min(1) @Max(1000000) int page,
             @RequestParam(defaultValue="20") @Min(1) @Max(100) int pageSize) {
         boolean teacher = user.teacher();
-        return new Page<>(page,pageSize,db.count(teacher),
-                db.list(teacher,(page-1)*pageSize,pageSize).stream().map(Problem::view).toList());
+        return new Page<>(page,pageSize,db.count(teacher,title,status),
+                db.list(teacher,title,status,(page-1)*pageSize,pageSize).stream().map(Problem::view).toList());
+    }
+
+    public record DemoSource(String kind, String sourceCode) {}
+    public record SubmissionOptions(Settings.JudgeMode judgeMode, Settings.LlmMode llmMode, List<DemoSource> examples) {}
+
+    @GetMapping("/{id}/submission-options")
+    public SubmissionOptions options(@PathVariable long id) {
+        var p = found(db.find(id,false));
+        found(p.status().equals("PUBLISHED") ? p : null);
+        List<DemoSource> examples = List.of();
+        if (settings.judgeMode()==Settings.JudgeMode.MOCK) {
+            examples = fixtures.examples(p)
+                    .filter(e -> e.kind().equals("BOUNDARY") || e.kind().equals("LOGIC"))
+                    .filter(e -> !e.source().equals(p.referenceCode()))
+                    .map(e -> new DemoSource(e.kind(),e.source())).toList();
+        }
+        return new SubmissionOptions(settings.judgeMode(),settings.llmMode(),examples);
     }
 
     @GetMapping("/{id}")

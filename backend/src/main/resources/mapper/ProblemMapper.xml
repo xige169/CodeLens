@@ -5,7 +5,14 @@
   <select id="find" resultType="com.aijudge.problem.Problem">
     SELECT * FROM problem WHERE id=#{id} <if test="lock">FOR UPDATE</if>
   </select>
-  <sql id="scope">FROM problem <if test="!teacher">WHERE status='PUBLISHED'</if></sql>
+  <sql id="scope">
+    FROM problem
+    <where>
+      <if test="!teacher">AND status='PUBLISHED'</if>
+      <if test="status != null">AND status=#{status}</if>
+      <if test="title != null">AND LOCATE(LOWER(#{title}),LOWER(title)) &gt; 0</if>
+    </where>
+  </sql>
   <select id="list" resultType="com.aijudge.problem.Problem">
     SELECT * <include refid="scope"/> ORDER BY id LIMIT #{limit} OFFSET #{offset}
   </select>

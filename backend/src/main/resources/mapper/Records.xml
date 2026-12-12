@@ -14,7 +14,8 @@
     SELECT * FROM submission WHERE id=#{id}
   </select>
   <sql id="entry">
-    SELECT e.*,s.student_id,s.problem_id FROM evaluation e JOIN submission s ON s.id=e.submission_id
+    SELECT e.*,s.student_id,s.problem_id,j.verdict FROM evaluation e JOIN submission s ON s.id=e.submission_id
+    LEFT JOIN judge_result j ON j.id=e.judge_id
   </sql>
   <select id="entry" resultType="com.aijudge.submission.Records$Entry">
     <include refid="entry"/> WHERE e.id=#{id}
@@ -78,7 +79,8 @@
     <if test="f.endTime != null">AND s.created_at &lt; #{f.endTime}</if>
   </sql>
   <select id="submissions" resultType="com.aijudge.submission.Records$Item">
-    SELECT s.id,s.student_id,s.problem_id,s.revision,s.language,s.created_at,e.id AS evaluation_id,e.status,j.verdict
+    SELECT s.id,s.student_id,s.problem_id,s.revision,s.language,s.created_at,e.id AS evaluation_id,e.status,j.verdict,
+           e.judge_mode,e.llm_mode,e.score_valid,e.total_score
     <include refid="submissions"/> ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="countSubmissions" resultType="long">SELECT COUNT(*) <include refid="submissions"/></select>
@@ -90,7 +92,7 @@
     <if test="f.endTime != null">AND e.created_at &lt; #{f.endTime}</if>
   </sql>
   <select id="evaluations" resultType="com.aijudge.submission.Records$Entry">
-    SELECT e.*,s.student_id,s.problem_id <include refid="evaluations"/> ORDER BY e.id DESC LIMIT #{limit} OFFSET #{offset}
+    SELECT e.*,s.student_id,s.problem_id,j.verdict <include refid="evaluations"/> ORDER BY e.id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="countEvaluations" resultType="long">SELECT COUNT(*) <include refid="evaluations"/></select>
   <select id="judge" resultType="com.aijudge.submission.Records$Judge">SELECT * FROM judge_result WHERE id=#{id}</select>

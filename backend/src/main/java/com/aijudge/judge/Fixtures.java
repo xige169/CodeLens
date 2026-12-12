@@ -1,10 +1,12 @@
 package com.aijudge.judge;
 
 import com.aijudge.testcase.TestCase;
+import com.aijudge.problem.Problem;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
+import java.util.stream.Stream;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,10 +29,13 @@ public class Fixtures {
         } catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
     }
 
+    public Stream<Example> examples(Problem problem) {
+        if (problem.revision() != 2) return Stream.empty();
+        return tasks.stream().filter(t -> t.code.equals(problem.fixtureCode())).flatMap(t -> t.examples.stream());
+    }
+
     public Optional<Example> match(JudgeExecutor.Snapshot s, String source) {
-        if (s.problem().revision() != 2) return Optional.empty();
         String digest = hash(source);
-        return tasks.stream().filter(t -> t.code.equals(s.problem().fixtureCode())).flatMap(t -> t.examples.stream())
-                .filter(e -> hash(e.source).equals(digest)).findFirst();
+        return examples(s.problem()).filter(e -> hash(e.source).equals(digest)).findFirst();
     }
 }

@@ -8,8 +8,8 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface ProblemMapper {
     Problem find(long id, boolean lock);
-    List<Problem> list(boolean teacher, int offset, int limit);
-    long count(boolean teacher);
+    List<Problem> list(boolean teacher, String title, String status, int offset, int limit);
+    long count(boolean teacher, String title, String status);
     Long fixture(String code);
     void create(Id key, long teacherId, Problem.Input p, String fixtureCode);
     void edit(long id, Problem.Input p);

@@ -1,0 +1,221 @@
+<script setup lang="ts">
+import { computed, reactive, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
+import { message, request, useLoad } from '../api'
+import { difficulties, kindName, stages } from '../format'
+import type { CaseInput, Problem, ProblemInput, TestCase } from '../types'
+import CodeEditor from '../components/CodeEditor.vue'
+import LoadState from '../components/LoadState.vue'
+
+const router = useRouter()
+const route = useRoute()
+const id = Number(route.params.id)
+const path = '/problems/' + id
+const tab = ref<'statement' | 'reference' | 'cases'>('statement')
+const busy = ref(false)
+const failure = ref('')
+const success = ref('')
+const kind = ref('')
+const visibility = ref('')
+const original = ref('')
+const { data, error, retry } = useLoad(async signal => {
+  let problem: Problem | undefined
+  let reference = ''
+  let cases: CaseInput[] = []
+  let statement: ProblemInput = {
+    title: '', description: '', difficulty: 'EASY', inputSpec: '', outputSpec: '', timeLimitMs: 2000, memoryMb: 256,
+  }
+  if (route.params.id) {
+    const [p, answer, tests] = await Promise.all([
+      request<Problem>(path, 'GET', undefined, signal),
+      request<{referenceCode: string | null}>(path + '/reference', 'GET', undefined, signal),
+      request<TestCase[]>(path + '/test-cases', 'GET', undefined, signal),
+    ])
+    problem = p
+    const { title, description, difficulty, inputSpec, outputSpec, timeLimitMs, memoryMb } = p
+    statement = { title, description, difficulty, inputSpec, outputSpec, timeLimitMs, memoryMb }
+    reference = answer.referenceCode ?? ''
+    cases = tests.map(({ kind, visible, inputData, expectedOutput, feature }) => ({ kind, visible, inputData, expectedOutput, feature }))
+  }
+  const draft = { statement, reference, cases }
+  original.value = JSON.stringify(draft)
+  return reactive({ problem, draft })
+})
+const dirty = computed(() => data.value && JSON.stringify(data.value.draft) !== original.value)
+const published = computed(() => data.value?.problem?.status === 'PUBLISHED')
+const requirements = computed(() => {
+  if (!data.value) return ''
+  const { reference, cases } = data.value.draft
+  const missing = []
+  if (!reference.trim()) missing.push('参考答案')
+  if (!cases.some(c => c.kind === 'NORMAL')) missing.push('普通用例')
+  if (!cases.some(c => c.kind === 'BOUNDARY')) missing.push('边界用例')
+  return missing.length ? '发布前还需添加' + missing.join('、') : ''
+})
+
+onBeforeRouteLeave(() => !busy.value && (!dirty.value || confirm('离开后会丢失未保存的修改，继续离开？')))
+
+function changeTab(next: typeof tab.value) {
+  if (next === tab.value || busy.value || !data.value) return
+  if (dirty.value) {
+    if (!confirm('切换后会丢失未保存的修改，确定切换？')) return
+    data.value.draft = JSON.parse(original.value)
+  }
+  success.value = failure.value = ''
+  tab.value = next
+}
+function addCase() {
+  const cases = data.value!.draft.cases
+  cases.push({ kind: kind.value === 'BOUNDARY' ? 'BOUNDARY' : 'NORMAL', visible: visibility.value === 'true',
+    feature: '', inputData: '', expectedOutput: '' })
+}
+function matches(c: CaseInput) {
+  return (!kind.value || kind.value === c.kind) && (!visibility.value || visibility.value === String(c.visible))
+}
+
+async function save(toggle = false) {
+  if (!data.value || busy.value) return
+  const { draft, problem } = data.value
+  success.value = failure.value = ''
+  if (toggle && published.value && !confirm('下架后学生将无法浏览或提交这道题，确定下架？')) return
+  if (!toggle && published.value && !confirm('保存会立即更新已发布的题目并生成新版本，继续保存？')) return
+  busy.value = true
+  try {
+    if (!problem) {
+      const created = await request<{id:number}>('/problems', 'POST', draft.statement)
+      original.value = JSON.stringify(draft)
+      busy.value = false
+      await router.replace('/problems/' + created.id + '/edit')
+      return
+    }
+    if (toggle) {
+      const status = published.value ? 'OFFLINE' : 'PUBLISHED'
+      await request(path + '/status', 'PATCH', { status })
+      problem.status = status
+      success.value = '题目' + stages[status]
+    } else {
+      if (tab.value === 'statement') {
+        await request(path, 'PUT', draft.statement)
+        Object.assign(problem, draft.statement)
+      } else if (tab.value === 'reference') {
+        await request(path + '/reference', 'PUT', { referenceCode: draft.reference })
+      } else {
+        await request(path + '/test-cases', 'PUT', draft.cases)
+      }
+      problem.revision++
+      original.value = JSON.stringify(draft)
+      success.value = '已保存，当前版本为 ' + problem.revision
+    }
+  } catch (e) {
+    failure.value = message(e)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <LoadState v-if="!data" :error="error" @retry="retry" />
+  <div v-else class="stack">
+    <div class="between">
+      <RouterLink class="back" to="/problems"><ArrowLeft />题目管理</RouterLink>
+      <RouterLink v-if="data.problem" :to="{path:'/evaluations',query:{problemId:id}}">本题评测历史</RouterLink>
+    </div>
+    <div class="between">
+      <div class="row">
+        <h1>{{ data.problem?.title || '新建题目' }}</h1>
+        <template v-if="data.problem">
+          <span class="badge" :class="{good:published}">{{ stages[data.problem.status] }}</span>
+          <span class="muted">#{{ id }} · 版本 {{ data.problem.revision }}</span>
+        </template>
+      </div>
+      <div v-if="data.problem" class="row">
+        <span v-if="dirty" class="muted">请先保存修改</span>
+        <span v-else-if="!published" class="muted">{{ requirements }}</span>
+        <button :disabled="busy || dirty || (!published && !!requirements)" @click="save(true)">
+          <EyeOff v-if="published" /><Eye v-else />{{ published ? '下架题目' : '发布题目' }}
+        </button>
+      </div>
+    </div>
+    <p v-if="data.problem && published" class="notice">修改题面、参考答案或用例会生成新版本。历史评测保留原始快照，预置题修改后将无法匹配原有模拟数据。</p>
+    <p v-else-if="!data.problem" class="notice">先创建草稿，再添加参考答案和测试用例并发布。</p>
+    <section class="panel">
+      <div v-if="data.problem" class="tabs">
+        <button :class="{active:tab==='statement'}" @click="changeTab('statement')">题面信息</button>
+        <button :class="{active:tab==='reference'}" @click="changeTab('reference')">参考答案</button>
+        <button :class="{active:tab==='cases'}" @click="changeTab('cases')">测试用例 ({{ data.draft.cases.length }})</button>
+      </div>
+      <form class="stack pad" @submit.prevent="save()">
+        <fieldset :disabled="busy" class="stack">
+          <template v-if="tab === 'statement'">
+            <label>题目名称<input v-model="data.draft.statement.title" required maxlength="200"></label>
+            <div class="fields limits">
+              <label>难度<select v-model="data.draft.statement.difficulty">
+                <option v-if="!difficulties[data.draft.statement.difficulty]">{{ data.draft.statement.difficulty }}</option>
+                <option v-for="(label,key) in difficulties" :key="key" :value="key">{{ label }}</option>
+              </select></label>
+              <label>时间限制 (ms)<input v-model.number="data.draft.statement.timeLimitMs" type="number" required min="100" max="10000"></label>
+              <label>内存限制 (MB)<input v-model.number="data.draft.statement.memoryMb" type="number" required min="64" max="512"></label>
+            </div>
+            <label>题目描述<textarea v-model="data.draft.statement.description" rows="5" required maxlength="15000" /></label>
+            <div class="fields">
+              <label>输入格式<textarea v-model="data.draft.statement.inputSpec" rows="3" required maxlength="8000" /></label>
+              <label>输出格式<textarea v-model="data.draft.statement.outputSpec" rows="3" required maxlength="8000" /></label>
+            </div>
+          </template>
+          <template v-else-if="tab === 'reference'">
+            <div class="between"><h2>C++17 参考答案</h2><small>{{ data.draft.reference.length }} / 65536 字符</small></div>
+            <CodeEditor v-model="data.draft.reference" label="参考答案" />
+          </template>
+          <template v-else>
+            <p class="muted">每题最多 100 条。特征摘要对学生可见，请勿填写隐藏输入或答案。保存会整组更新，包括被筛选隐藏的用例。</p>
+            <div class="between">
+              <div class="row">
+                <select v-model="kind" aria-label="按类别筛选">
+                  <option value="">全部类别</option><option value="NORMAL">普通</option><option value="BOUNDARY">边界</option>
+                </select>
+                <select v-model="visibility" aria-label="按可见性筛选">
+                  <option value="">全部可见性</option><option value="true">公开</option><option value="false">隐藏</option>
+                </select>
+              </div>
+              <button type="button" :disabled="data.draft.cases.length >= 100" @click="addCase"><Plus />添加用例</button>
+            </div>
+            <div v-if="!data.draft.cases.some(matches)" class="empty">当前没有符合条件的用例</div>
+            <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack">
+              <div class="between">
+                <div class="row">
+                  <strong>用例 {{ index+1 }}</strong>
+                  <select v-model="item.kind" aria-label="用例类别">
+                    <option v-for="k in ['NORMAL','BOUNDARY']" :key="k" :value="k">{{ kindName(k) }}</option>
+                  </select>
+                  <label class="row"><input v-model="item.visible" type="checkbox">公开样例</label>
+                </div>
+                <button type="button" class="danger" @click="data.draft.cases.splice(index,1)"><Trash2 />删除</button>
+              </div>
+              <div class="fields">
+                <label>输入数据<textarea v-model="item.inputData" class="mono" rows="3" maxlength="65536"/></label>
+                <label>预期输出<textarea v-model="item.expectedOutput" class="mono" rows="3" maxlength="65536"/></label>
+              </div>
+              <label>特征摘要<input v-model="item.feature" maxlength="120" placeholder="例如最小规模、零值"></label>
+            </div>
+          </template>
+        </fieldset>
+        <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
+        <p v-else-if="success && !dirty" class="success" role="status">{{ success }}</p>
+        <div class="row">
+          <button class="primary" :disabled="busy || !dirty || (tab === 'reference' && (!data.draft.reference.trim() || data.draft.reference.length > 65536))">
+            <Save />{{ busy ? '正在保存…' : !data.problem ? '创建草稿' : tab === 'cases' ? '保存全部用例' : tab === 'reference' ? '保存参考答案' : '保存题面' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+fieldset { border:none; padding:0; margin:0 }
+fieldset:disabled { pointer-events:none }
+.test { background:#f7f9fc; border:1px solid var(--line); border-radius:12px; padding:18px }
+@media(min-width:760px) { .limits { grid-template-columns:repeat(3,1fr) } }
+</style>

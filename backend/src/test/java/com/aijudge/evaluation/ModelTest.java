@@ -52,7 +52,7 @@ class ModelTest {
             assertThat(result.scores().total()).isEqualByComparingTo("50");
             var student=new User(1,"test",null,"STUDENT",true);
             var entry=new Entry(1,1,1,1,1L,"RULE_LLM","COMPLETED","DOCKER","ONLINE",true,
-                    result.scores().total(),true,"1","1",null,null,null);
+                    result.scores().total(),true,"1","1",null,null,null,"AC");
             var report=new StudentReport(standards,json);
             var tags=report.tags(student,entry,result.tags());
             assertThat(tags.toString()).doesNotContain("secret-reference");

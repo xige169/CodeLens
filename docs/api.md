@@ -19,10 +19,15 @@
 | GET、PUT | `/problems/{id}/reference` | 教师查看或设置 `referenceCode` |
 | PATCH | `/problems/{id}/status` | 教师发布 PUBLISHED 或下架 OFFLINE |
 | GET | `/problems/{id}/samples` | 公开样例 |
+| GET | `/problems/{id}/submission-options` | 已发布题目的判题模式、模型模式和可载入的错误示例 |
 | GET、POST、PUT | `/problems/{id}/test-cases` | 教师查询、新增单条或整组替换 |
 | GET、PUT、DELETE | `/test-cases/{id}` | 教师查询、替换、删除单条 |
 
 教师先创建题目，设置参考解，写入普通和边界用例，最后发布。学生只能浏览已发布题目。更改题面、参考解或用例会产生新版本。整组替换以数组提交，在同一事务内执行。已发布题目必须始终保留两类用例。每题最多 100 条。筛选参数 `kind=NORMAL|BOUNDARY` 与 `visible=true|false` 可以组合。
+
+题库列表支持 `title`（最长 200 字符，按字面子串查找）和 `status=DRAFT|PUBLISHED|OFFLINE`，筛选后分页。学生的查询范围始终限定为已发布题目。
+
+`submission-options` 返回 `judgeMode`、`llmMode` 和 `examples`。只有模拟判题且预置题版本匹配时才提供错误示例，每项仅含 `kind`（LOGIC 或 BOUNDARY）和 `sourceCode`。该接口不返回参考解、用例、运行输出或诊断。未发布题目返回 404。真实判题和无匹配版本时示例数组为空。
 
 题目输入示例
 
@@ -71,6 +76,8 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 | GET | `/evaluation-standards`、`/error-categories` | 当前规则、二级指标和分类字典 |
 
 复评不覆盖原结果。会使用当前配置的模型，可能产生调用费用。判题环境故障没有可复用证据，恢复后应重新提交。
+
+提交列表的 `id` 是提交编号，`evaluationId` 指向最新一轮评测。评测列表的 `id` 是当轮评测编号，`submissionId` 指向原提交。两类列表都返回 `status`、`verdict`、`scoreValid`、`totalScore`、`judgeMode` 和 `llmMode`。尚未取得判题结果时 `verdict` 为空。
 
 分页结果包含 `page`、`pageSize`、`total`、`items`。页码从 1 开始，默认每页 20 条，最多 100 条。提交和评测列表支持 `problemId`、`studentId`、`submissionId`、`status`、`verdict`、`strategy`、`scoreValid`、`errorCategory`、`startTime` 和 `endTime`。仅教师能按学生筛选。时间使用数据库本地时间，如 `2026-12-12T09:00:00`，起点包含、终点不含。提交列表筛选最新评测，评测列表逐条筛选。错误类型匹配已确认的主错误或附加标签。
 

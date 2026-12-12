@@ -13,11 +13,12 @@ public interface Records {
     record Submission(long id, long studentId, long problemId, int revision, String language,
                       String sourceCode, String sourceHash, String snapshot, LocalDateTime createdAt) {}
     record Item(long id, long studentId, long problemId, int revision, String language,
-                LocalDateTime createdAt, long evaluationId, String status, String verdict) {}
+                LocalDateTime createdAt, long evaluationId, String status, String verdict,
+                String judgeMode, String llmMode, boolean scoreValid, BigDecimal totalScore) {}
     record Entry(long id, long submissionId, long studentId, long problemId, Long judgeId, String strategy,
                  String status, String judgeMode, String llmMode, boolean scoreValid, BigDecimal totalScore,
                  boolean diagnosticValid, String ruleVersion, String promptVersion, String failure,
-                 LocalDateTime createdAt, LocalDateTime finishedAt) {}
+                 LocalDateTime createdAt, LocalDateTime finishedAt, String verdict) {}
     record Judge(long id, long submissionId, String judgeMode, String verdict, String compileLog,
                  String environment, String summary, LocalDateTime createdAt) {}
     record Dimension(String dimension, BigDecimal score, int maximum, String basis) {}

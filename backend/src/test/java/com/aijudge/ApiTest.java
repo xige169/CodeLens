@@ -69,6 +69,25 @@ class ApiTest {
     }
 
     @Test
+    void practiceExamplesContainOnlyBrokenSourceForPublishedMockProblems() throws Exception {
+        var student = new Browser().login(false);
+        var teacher = new Browser().login(true);
+        var problems = student.get("/problems?title=" + URLEncoder.encode("求和",java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(problems.path("total").asInt()).isEqualTo(1);
+        var path = "/problems/" + problems.at("/items/0/id").asLong();
+        var reference = teacher.get(path + "/reference").path("referenceCode").asString();
+        var options = student.get(path + "/submission-options");
+        assertThat(options.path("judgeMode").asString()).isEqualTo("MOCK");
+        assertThat(options.path("examples").size()).isEqualTo(2);
+        for (var example : options.path("examples")) {
+            assertThat(example.size()).isEqualTo(2);
+            assertThat(example.path("kind").asString()).isIn("LOGIC","BOUNDARY");
+            assertThat(example.path("sourceCode").asString()).isNotBlank().isNotEqualTo(reference);
+        }
+        assertThat(student.get("/problems?status=DRAFT").path("total").asInt()).isZero();
+    }
+
+    @Test
     void allDemoSubmissionsProduceStableEvidence() throws Exception {
         var student = new Browser().login(false);
         var teacher = new Browser().login(true);
@@ -94,6 +113,10 @@ class ApiTest {
                 }
                 if (count++==0) {
                     String sub="/submissions/"+created.path("submissionId").asLong();
+                    var item=student.get("/submissions").at("/items/0");
+                    assertThat(item.path("judgeMode").asString()).isEqualTo("MOCK");
+                    assertThat(item.path("totalScore").asInt()).isEqualTo(100);
+                    assertThat(student.get("/evaluations").at("/items/0/verdict").asString()).isEqualTo("AC");
                     String path="/judge-results/"+result.path("judgeId").asLong()+"/cases";
                     assertThat(student.get(path).get(1).has("inputData")).isFalse();
                     assertThat(teacher.get(path).get(1).has("inputData")).isTrue();
@@ -123,6 +146,8 @@ class ApiTest {
         var pid=teacher.call(201,"POST","/problems",body).path("id").asLong();
         String path="/problems/"+pid;
         student.call(404,"GET",path,null);
+        student.call(404,"GET",path+"/submission-options",null);
+        assertThat(teacher.get("/problems?status=DRAFT").path("total").asInt()).isPositive();
         teacher.call(200,"PUT",path+"/reference",Map.of("referenceCode","private_reference"));
         teacher.call(400,"PATCH",path+"/status",Map.of("status","PUBLISHED"));
         var normal=Map.of("kind","NORMAL","visible",true,"inputData","2","expectedOutput","2");
@@ -133,6 +158,7 @@ class ApiTest {
         var testPath="/test-cases/"+hidden.get(0).path("id").asLong();
         assertThat(teacher.get(testPath).path("inputData").asString()).isEqualTo("secret_123");
         teacher.call(200,"PATCH",path+"/status",Map.of("status","PUBLISHED"));
+        assertThat(student.get(path+"/submission-options").path("examples").size()).isZero();
         teacher.call(400,"DELETE",testPath,null);
         assertThat(student.get(path).toString()).doesNotContain("private_reference");
         assertThat(student.get(path+"/samples").size()).isEqualTo(1);
