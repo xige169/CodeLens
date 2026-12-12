@@ -1,8 +1,7 @@
 spring:
   datasource:
-    url: ${TEST_DB_URL:jdbc:h2:mem:test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
-    username: ${TEST_DB_USER:sa}
-    password: ${TEST_DB_PASSWORD:}
+    hikari:
+      initialization-fail-timeout: 60000
 app:
   teacher: teacher
   teacher-password: teacher-test-pw

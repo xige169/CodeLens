@@ -14,5 +14,6 @@ export default defineConfig({
     command: 'npm run demo -- --e2e',
     url: baseURL + '/api/v1/auth/csrf',
     timeout: 180_000,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 15_000 },
   },
 })

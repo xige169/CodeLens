@@ -4,10 +4,11 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
+import { startMysql } from './mysql.mjs'
 
 const testing = process.argv.includes('--e2e')
-const apiPort = testing ? '18182' : '18180'
-const webPort = testing ? 5178 : 5173
+const apiPort = testing ? '18182' : '8080'
+const webPort = testing ? 5178 : Number(process.env.WEB_PORT || 5173)
 const host = '127.0.0.1'
 const backend = 'http://' + host + ':' + apiPort
 // Never point the demo or the test browser at another running service.
@@ -18,16 +19,21 @@ for (const port of [Number(apiPort), webPort]) {
 }
 const windows = process.platform === 'win32'
 const wrapper = windows ? 'mvnw.cmd' : './mvnw'
-const api = spawn(wrapper, ['-B', '-ntp', 'spring-boot:run', '-Dspring-boot.run.useTestClasspath=true'], {
+// Browser tests use a fresh MySQL instance, even when a Maven test database is configured.
+const database = testing
+  ? { SPRING_PROFILES_ACTIVE: 'test', TEST_DB_URL: '' }
+  : startMysql()
+const goal = testing ? 'spring-boot:test-run' : 'spring-boot:run'
+const api = spawn(wrapper, ['-B', '-ntp', goal], {
   cwd: fileURLToPath(new URL('../../backend/', import.meta.url)),
   shell: windows,
   stdio: 'inherit',
   env: {
     ...process.env,
     SERVER_PORT: apiPort, SERVER_ADDRESS: host,
-    SPRING_DATASOURCE_URL: 'jdbc:h2:mem:codelens;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE',
-    SPRING_DATASOURCE_USERNAME: 'sa', SPRING_DATASOURCE_PASSWORD: '',
-    TEACHER_USERNAME: 'teacher', TEACHER_PASSWORD: 'teacher-test-pw', SEED_DEMO: 'true',
+    SERVER_SERVLET_SESSION_COOKIE_NAME: 'CODELENS_SESSION',
+    ...database,
+    TEACHER_USERNAME: 'teacher', SEED_DEMO: 'true',
     JUDGE_MODE: 'MOCK', LLM_MODE: 'MOCK',
   },
 })
@@ -46,7 +52,7 @@ async function start() {
     server = await preview({
       preview: { host, port: webPort, strictPort: true, proxy: { '/api': backend } },
     })
-    console.log('本地演示 · H2 内存库 · 双 Mock · 退出后清空数据')
+    console.log(testing ? '浏览器测试 · 独立 MySQL 测试库' : '本地演示 · MySQL 持久化 · 教师密码见 .local/teacher-password')
     server.printUrls()
     return
   }
