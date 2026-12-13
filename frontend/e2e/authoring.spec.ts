@@ -80,3 +80,57 @@ test('跨页签独立保存、筛选不漏写、保存失败保留未保存项',
   await expect(page.getByText('发布题目')).toBeEnabled()
   expect(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
 })
+
+test('教师批量导入真实保存后可发布，学生只能读取公开样例', async ({ page, browser, baseURL }) => {
+  await page.goto('/')
+  await page.getByLabel('用户名').fill('teacher')
+  await page.locator('input[type=password]').fill('teacher-test-pw')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await page.getByText('新建题目').click()
+  await page.getByLabel('题目名称').fill('批量导入验收')
+  await page.getByLabel('题目描述').fill('输出两个整数的和')
+  await page.getByLabel('输入格式').fill('两个整数')
+  await page.getByLabel('输出格式').fill('一个整数')
+  await page.getByRole('button', { name: '创建草稿' }).click()
+  await expect(page).toHaveURL(/problems\/\d+\/edit$/)
+  const id = page.url().match(/problems\/(\d+)\/edit$/)![1]
+
+  await page.getByRole('button', { name: '参考答案' }).click()
+  await page.locator('.cm-content').click()
+  await page.keyboard.insertText('#include <iostream>\nint main(){long long x,y;std::cin>>x>>y;std::cout<<x+y;}')
+  await page.getByText('保存参考答案').click()
+  await expect(page.getByRole('status')).toContainText('已保存')
+  await page.getByRole('button', { name: /测试用例/ }).click()
+  await page.getByText('批量导入 JSON').click()
+  const imported = [
+    { ...normal, inputData: '3 4', expectedOutput: '7', visible: true },
+    { ...boundary, inputData: '-5 5', expectedOutput: '0' },
+  ]
+  await page.getByLabel(/选择 UTF-8/).setInputFiles({
+    name: 'cases.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(imported)),
+  })
+  await page.getByLabel(/确认向学生公开第 1 条/).check()
+  await page.getByText('追加到草稿').click()
+  await page.getByText('保存全部用例').click()
+  await expect(page.getByRole('status')).toContainText('已保存')
+  await page.reload()
+  await page.getByRole('button', { name: '测试用例 (2)' }).click()
+  await expect(page.getByLabel('输入数据').last()).toHaveValue('-5 5')
+  await page.getByRole('button', { name: '发布题目' }).click()
+  await expect(page.getByText('题目已发布')).toBeVisible()
+
+  const student = await browser.newPage({ baseURL })
+  try {
+    await student.goto('/')
+    await student.getByText('学生注册').click()
+    await student.getByLabel('用户名').fill('case-import-learner')
+    await student.locator('input[type=password]').fill('synthetic-student-pw')
+    await student.getByRole('button', { name: '注册并登录', exact: true }).click()
+    await expect(student.getByLabel('退出登录')).toBeVisible()
+    const samples = await student.request.get(`/api/v1/problems/${id}/samples`)
+    expect(samples.ok()).toBeTruthy()
+    expect(await samples.json()).toMatchObject([{ inputData: '3 4', expectedOutput: '7' }])
+  } finally {
+    await student.close()
+  }
+})
