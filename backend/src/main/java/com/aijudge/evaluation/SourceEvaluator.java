@@ -4,6 +4,7 @@ import com.aijudge.evaluation.Diagnosis.*;
 import com.aijudge.evaluation.HybridEvaluator.*;
 import com.aijudge.llm.LlmClient.*;
 import com.aijudge.problem.Problem;
+import com.aijudge.llm.ChatProtocol;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -27,24 +28,23 @@ final class SourceEvaluator {
     private final Standards standards;
     private final JsonMapper json;
     private final Chat chat;
-    private final String model;
+    private final ChatProtocol protocol;
     final String prompt;
 
-    SourceEvaluator(Standards standards, JsonMapper json, Chat chat, String model) throws IOException {
+    SourceEvaluator(Standards standards, JsonMapper json, Chat chat, ChatProtocol protocol) throws IOException {
         this.standards = standards;
         this.json = json;
         this.chat = chat;
-        this.model = model;
+        this.protocol = protocol;
         this.prompt = new ClassPathResource("prompts/source-only.txt").getContentAsString(StandardCharsets.UTF_8);
     }
 
     Outcome evaluate(Problem.Input problem, String reference, String source) {
         var payload = Map.of("problem",problem, "reference",reference, "source",source,
                 "standards",standards.rubric(), "categories",standards.categories());
-        String body = json.writeValueAsString(Map.of("model",model, "temperature",0,
-                "response_format",Map.of("type","json_object"), "messages",List.of(
+        String body = protocol.request(json,List.of(
                 Map.of("role","system","content",prompt),
-                Map.of("role","user","content",json.writeValueAsString(payload)))));
+                Map.of("role","user","content",json.writeValueAsString(payload))));
         long start = System.nanoTime();
         String raw = null, status = "CALL_FAILED";
         try {
@@ -53,7 +53,7 @@ final class SourceEvaluator {
             status = "HTTP_"+response.status();
             check(response.status()==200);
             status = "INVALID_RESPONSE";
-            String content = json.readTree(raw).path("choices").path(0).path("message").path("content").asString();
+            String content = ChatProtocol.content(json,raw);
             Prediction p = json.readerFor(Prediction.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(content);
@@ -69,11 +69,11 @@ final class SourceEvaluator {
             var scores = new Scoring.Scores(p.correctness(),p.boundary(),
                     predictedCe ? null : HybridEvaluator.sum(review,"logic"),
                     predictedCe ? null : HybridEvaluator.sum(review,"quality"));
-            return new Outcome(scores,review,tags,new Call(model,body,raw,elapsed(start),"OK"));
+            return new Outcome(scores,review,tags,new Call(protocol.model(),body,raw,elapsed(start),"OK"));
         } catch (Exception ex) {
             if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
             return new Outcome(new Scoring.Scores(null,null,null,null),null,List.of(),
-                    new Call(model,body,raw,elapsed(start),status));
+                    new Call(protocol.model(),body,raw,elapsed(start),status));
         }
     }
 

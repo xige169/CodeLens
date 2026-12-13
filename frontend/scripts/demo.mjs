@@ -2,16 +2,23 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { once } from 'node:events'
-import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { preview } from 'vite'
 import { startMysql } from './mysql.mjs'
+import { waitForBackend } from './demo-ready.mjs'
 
 const testing = process.argv.includes('--e2e')
 const isolated = !testing && process.argv.includes('--isolated')
 const temporary = testing || isolated
 const apiPort = testing ? '18182' : isolated ? '18183' : '8080'
 const webPort = testing ? 5178 : Number(process.env.WEB_PORT || (isolated ? 5179 : 5173))
+const startupTimeoutMs = Number(process.env.CODELENS_STARTUP_TIMEOUT_MS || (testing ? 150_000 : 240_000))
+if (!Number.isInteger(webPort) || webPort < 1 || webPort > 65535 || webPort === Number(apiPort)) {
+  throw new Error('WEB_PORT 应为 1～65535 之间且不同于后端端口 ' + apiPort + ' 的整数')
+}
+if (!Number.isSafeInteger(startupTimeoutMs) || startupTimeoutMs < 1000 || startupTimeoutMs > 900_000) {
+  throw new Error('CODELENS_STARTUP_TIMEOUT_MS 应为 1000～900000 之间的整数')
+}
 const host = '127.0.0.1'
 const backend = 'http://' + host + ':' + apiPort
 // Never point the demo or the test browser at another running service.
@@ -53,28 +60,38 @@ const api = spawn(wrapper, ['-B', '-ntp', goal], {
 })
 
 let server
+let launchFailed = false
+api.once('error', error => {
+  launchFailed = true
+  process.exitCode = 1
+  console.error('无法启动 Maven 后端：' + error.message)
+})
 api.once('exit', code => {
   server?.httpServer.close()
-  process.exitCode = code ?? 1
+  if (!process.exitCode) process.exitCode = code ?? 1
 })
+const isRunning = () => !launchFailed && api.exitCode === null && !api.signalCode
 
 async function start() {
-  while (api.exitCode === null && !api.signalCode) {
-    await delay(500)
-    const ready = await fetch(backend + '/api/v1/auth/csrf', { signal: AbortSignal.timeout(1500) }).catch(() => null)
-    if (!ready?.ok || api.exitCode !== null || api.signalCode) continue
-    server = await preview({
-      preview: { host, port: webPort, strictPort: true, proxy: { '/api': backend } },
-    })
-    if (isolated) {
-      console.log('独立演示 · 临时数据库 · 退出后清除本轮数据 · 后端 ' + backend)
-      console.log('教师 teacher · 本次密码 ' + database.APP_TEACHER_PASSWORD)
-    } else {
-      console.log(testing ? '浏览器测试 · 独立 MySQL 测试库' : '本地演示 · 判题 ' + judgeMode + ' · MySQL 持久化 · 教师密码见 .local/teacher-password')
-    }
-    server.printUrls()
+  if (!await waitForBackend(backend + '/api/v1/auth/csrf', { isRunning, timeoutMs: startupTimeoutMs })) {
+    if (!process.exitCode) process.exitCode = 1
     return
   }
+  server = await preview({
+    preview: { host, port: webPort, strictPort: true, proxy: { '/api': backend } },
+  })
+  if (!isRunning()) {
+    server.httpServer.close()
+    if (!process.exitCode) process.exitCode = 1
+    return
+  }
+  if (isolated) {
+    console.log('独立演示 · 临时数据库 · 退出后清除本轮数据 · 后端 ' + backend)
+    console.log('教师 teacher · 本次密码 ' + database.APP_TEACHER_PASSWORD)
+  } else {
+    console.log(testing ? '浏览器测试 · 独立 MySQL 测试库' : '本地演示 · 判题 ' + judgeMode + ' · MySQL 持久化 · 教师密码见 .local/teacher-password')
+  }
+  server.printUrls()
 }
 
 start().catch(error => {

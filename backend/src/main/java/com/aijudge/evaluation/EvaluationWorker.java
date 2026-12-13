@@ -3,6 +3,7 @@ package com.aijudge.evaluation;
 import com.aijudge.common.Id;
 import com.aijudge.config.Settings;
 import com.aijudge.llm.ModelSettings;
+import com.aijudge.llm.ChatProtocol;
 import com.aijudge.judge.*;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.LlmClient.Mark;
@@ -86,7 +87,7 @@ public class EvaluationWorker {
             }
             boolean online=model.mode()==Settings.LlmMode.ONLINE;
             var evaluator=new HybridEvaluator(standards,diagnosis,online ? request -> models.client(null).complete(request) : mockModel,
-                    online ? model.model() : "mock-v1",json);
+                    online ? ChatProtocol.forEndpoint(model.baseUrl(),model.model()) : new ChatProtocol("mock-v1",false),json);
             var out=evaluator.evaluate(snapshot,submission.sourceCode(),result);
             tx.executeWithoutResult(t -> save(id,result,out));
         } catch (RuntimeException ex) {

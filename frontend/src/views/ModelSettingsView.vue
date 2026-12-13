@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { Cable, Eye, EyeOff, KeyRound, LockKeyhole, Save, Server, Trash2 } from '@lucide/vue'
-import { message, request, useLoad } from '../api'
+import { ApiError, message, request, useLoad } from '../api'
 import FlowLines from '../components/FlowLines.vue'
 import LoadState from '../components/LoadState.vue'
 
@@ -36,11 +36,19 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   hideKey()
 })
-watch(baseUrl, hideKey)
+watch(baseUrl, () => {
+  hideKey()
+  key.value = ''
+}, { flush: 'sync' })
 const busy = ref('')
 const failure = ref('')
 const result = ref('')
+const connection = ref<'untested' | 'passed' | 'failed'>('untested')
+const conflict = ref(false)
 function populate(value: Settings) {
+  hideKey()
+  conflict.value = false
+  connection.value = 'untested'
   mode.value = value.mode
   baseUrl.value = value.baseUrl
   model.value = value.model
@@ -53,7 +61,59 @@ const address = computed(() => baseUrl.value.trim().replace(/\/+$/, ''))
 const reuse = computed(() => data.value?.hasKey && address.value === data.value.baseUrl)
 const dirty = computed(() => !!data.value && (mode.value !== data.value.mode || address.value !== data.value.baseUrl
   || model.value.trim() !== data.value.model || !!key.value))
-watch([baseUrl, mode, model, key], () => { failure.value = result.value = '' }, { flush: 'sync' })
+const addressError = computed(() => {
+  if (!address.value) return ''
+  const invalid = '请填写 HTTPS 根地址（本机可用 HTTP），不要包含凭据、参数或片段。'
+  try {
+    const url = new URL(address.value)
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if (!/^(https|http):\/\//.test(address.value) || /[?#\\\s]/.test(address.value)
+      || url.username || url.password || url.port === '0'
+      || (url.protocol === 'http:' && !local)) return invalid
+    if (address.value.endsWith('/chat/completions')) return '请去掉末尾的 /chat/completions，系统会自动追加。'
+    return ''
+  } catch {
+    return invalid
+  }
+})
+const ready = computed(() => !addressError.value && !!address.value && !!model.value.trim()
+  && !!(reuse.value || key.value.trim()))
+watch([baseUrl, model, key], () => {
+  connection.value = 'untested'
+  failure.value = result.value = ''
+}, { flush: 'sync' })
+watch(mode, () => { result.value = '' }, { flush: 'sync' })
+
+function deepSeek() {
+  const url = 'https://api.deepseek.com'
+  if (dirty.value && (address.value || model.value || key.value)
+    && !confirm('替换当前地址和模型名称？更换地址会清空尚未保存的密钥。')) return
+  hideKey()
+  mode.value = 'ONLINE'
+  baseUrl.value = url
+  model.value = 'deepseek-flash'
+}
+
+function handleFailure(e: unknown) {
+  failure.value = message(e)
+  if (e instanceof ApiError && e.status === 409) conflict.value = true
+}
+
+async function refresh() {
+  if (busy.value || (dirty.value && !confirm('丢弃未保存的更改并读取最新配置？'))) return
+  hideKey()
+  busy.value = 'refresh'
+  try {
+    data.value = populate(await request<Settings>(path))
+    failure.value = ''
+    result.value = '已读取最新配置。'
+  } catch (e) {
+    handleFailure(e)
+  } finally {
+    busy.value = ''
+  }
+}
+
 onBeforeRouteLeave(() => !busy.value && (!dirty.value || confirm('离开后将丢弃未保存的模型配置，确定离开？')))
 
 async function toggleKey() {
@@ -67,7 +127,7 @@ async function toggleKey() {
       if (document.hidden) return
       storedKey.value = result.apiKey
     } catch (e) {
-      failure.value = message(e)
+      handleFailure(e)
       return
     } finally {
       busy.value = ''
@@ -81,9 +141,10 @@ async function apply(action: 'test' | 'save' | 'clear') {
   if (!data.value || busy.value) return
   const clear = action === 'clear'
   const test = action === 'test'
+  if (!clear && (!ready.value || (!test && mode.value === 'ONLINE' && connection.value === 'failed'))) return
   if (clear && !confirm('删除已保存的模型地址、名称和密钥，并切换到模拟模式？')) return
   if (action === 'save' && mode.value === 'ONLINE' &&
-    !confirm('启用后，全站新评测会将学生源码和参考答案等发送至 ' + address.value + '，可能产生费用。确认已获授权并保存？')) return
+    !confirm((connection.value === 'passed' ? '' : '当前配置尚未通过连接测试。') + '启用后，全站新评测会将学生源码和参考答案等发送至 ' + address.value + '，可能产生费用。确认已获授权并保存？')) return
   hideKey()
   busy.value = action
   failure.value = result.value = ''
@@ -93,13 +154,16 @@ async function apply(action: 'test' | 'save' | 'clear') {
   try {
     if (test) {
       await request(path + '/test', 'POST', input)
-      result.value = '连接成功，模型已返回 JSON。测试未更改生效配置。'
+      connection.value = 'passed'
+      result.value = '连接成功，模型已返回 JSON。' + (!dirty.value ? '测试未更改生效配置。' :
+        mode.value === 'ONLINE' ? '保存配置后才会启用。' : '当前选择模拟模式，保存后不会调用在线模型。')
     } else {
       data.value = populate(await request<Settings>(path, 'PUT', input))
       result.value = clear ? '配置已清除，当前使用模拟模式。' : '已保存，新评测将使用此配置。'
     }
   } catch (e) {
-    failure.value = message(e)
+    if (test) connection.value = 'failed'
+    handleFailure(e)
   } finally {
     busy.value = ''
   }
@@ -116,7 +180,10 @@ async function apply(action: 'test' | 'save' | 'clear') {
     <div class="layout">
       <form class="panel" autocomplete="off" @submit.prevent="apply('save')">
         <fieldset class="pad stack" :disabled="!!busy">
-          <h2 class="row"><Server />评测模型</h2>
+          <div class="between">
+            <h2 class="row"><Server />评测模型</h2>
+            <button class="link" type="button" @click="deepSeek">填入 DeepSeek 配置</button>
+          </div>
           <div class="fields">
             <label v-for="item in (['MOCK', 'ONLINE'] as const)" :key="item" class="choice" :class="{ selected: item === mode }">
               <input v-model="mode" type="radio" name="mode" :value="item">
@@ -127,18 +194,19 @@ async function apply(action: 'test' | 'save' | 'clear') {
           </div>
           <label>服务地址（Base URL）
             <input v-model="baseUrl" type="url" maxlength="512" placeholder="https://api.openai.com/v1"
-              :required="mode === 'ONLINE' || !!data.hasKey" @input="key = ''">
-            <small>填写服务根地址，系统会自动追加 /chat/completions。</small>
+              required :aria-invalid="!!addressError">
+            <small v-if="addressError" role="alert">{{ addressError }}</small>
+            <small v-else>填写服务根地址，系统会自动追加 /chat/completions。</small>
           </label>
           <label>模型名称
-            <input v-model="model" maxlength="180" placeholder="例如 gpt-4o-mini" :required="mode === 'ONLINE' || !!data.hasKey">
+            <input v-model="model" maxlength="180" placeholder="例如 gpt-4o-mini" required>
           </label>
           <div class="key-field">
             <label for="model-key">API Key</label>
             <div class="field-icon"><KeyRound />
               <input v-if="storedKey" id="model-key" :value="storedKey" type="text" readonly autocomplete="off" spellcheck="false">
               <input v-else id="model-key" v-model="key" :type="visible ? 'text' : 'password'" autocomplete="new-password"
-                maxlength="4096" spellcheck="false" :required="!reuse && mode === 'ONLINE'"
+                maxlength="4096" spellcheck="false" :required="!reuse"
                 :placeholder="reuse ? '••••••••••••••••' : '输入服务商提供的密钥'">
               <button type="button" class="icon" :aria-label="visible ? '隐藏密钥' : '查看密钥'"
                 :title="visible ? '隐藏密钥' : '查看密钥'" :disabled="!reuse && !key" @click="toggleKey">
@@ -151,11 +219,15 @@ async function apply(action: 'test' | 'save' | 'clear') {
           </div>
           <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
           <p v-if="result" class="success" role="status">{{ result }}</p>
+          <small v-if="conflict">若配置已被修改，请读取最新配置；若有评测正在处理，请稍后重试保存。</small>
+          <small v-else-if="connection === 'failed' && mode === 'ONLINE'">连接测试失败，请检查配置并重新测试后再启用。</small>
+          <small v-else-if="dirty && mode === 'MOCK'">保存后仍使用模拟模式。若要启用在线服务，请选择「在线模型」。</small>
           <div class="between">
-            <button type="button" :disabled="!address || !model.trim() || !(reuse || key.trim())" @click="apply('test')">
+            <button type="button" :disabled="!ready" @click="apply('test')">
               <Cable />{{ busy === 'test' ? '连接中…' : '测试连接' }}
             </button>
-            <button class="primary" :disabled="!dirty"><Save />{{ busy === 'save' ? '保存中…' : '保存配置' }}</button>
+            <button v-if="dirty || conflict" class="link" type="button" @click="refresh">读取最新配置</button>
+            <button class="primary" :disabled="!dirty || !ready || (mode === 'ONLINE' && connection === 'failed')"><Save />{{ busy === 'save' ? '保存中…' : '保存配置' }}</button>
           </div>
         </fieldset>
       </form>
@@ -190,7 +262,8 @@ async function apply(action: 'test' | 'save' | 'clear') {
 .key-field input { padding-right:48px }
 .key-field button { position:absolute; right:6px }
 .layout { display:grid; gap:24px; grid-template-columns:minmax(0,2fr) minmax(270px,1fr); align-items:start }
-fieldset { border:0; gap:23px; margin:0; min-inline-size:0 }
+small[role="alert"] { color:var(--red) }
+fieldset { border:0; gap:17px; margin:0; min-inline-size:0 }
 .choice { display:flex; transition:background .2s,border-color .2s; gap:12px; align-items:center; border:1px solid var(--line); padding:15px; border-radius:10px; cursor:pointer }
 .choice.selected { border-color:var(--blue); background:var(--tint); color:var(--blue) }
 .choice input { width:16px; height:16px; flex:none; margin:0; accent-color:var(--blue) }

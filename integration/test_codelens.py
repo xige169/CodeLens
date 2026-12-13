@@ -45,9 +45,56 @@ class ClientTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 CodeLens(url)
 
+    def test_model_probe_refuses_wrong_mode_or_modified_seed_before_submit(self):
+        seed = dict(title="最大元素", id=3, revision=2)
+        options = dict(judgeMode="MOCK", llmMode="MOCK")
+        for problem in (seed, {**seed, "revision": 3}):
+            with patch.object(self.client, "problems", return_value=[problem]), \
+                    patch.object(self.client, "get", return_value=options), \
+                    patch.object(self.client, "submit") as submit:
+                with self.assertRaisesRegex(ValueError, "未提交|未经修改"):
+                    self.client.verify_model(online=True)
+                submit.assert_not_called()
+
+    def test_model_probe_requires_feedback_and_checks_source_flags(self):
+        seed = dict(title="最大元素", id=3, revision=2)
+        options = dict(judgeMode="MOCK", llmMode="ONLINE")
+        report = dict(status="COMPLETED", verdict="AC", llmMode="ONLINE", scoreValid=True,
+                      judgeMode="MOCK", simulated=True,
+                      scores=dict(correctness=50, boundary=20, logic=16, quality=9))
+        for detail, flags, expected_error in [
+            ({"feedback": {"summary": "教学反馈"}}, {}, None),
+            ({"feedback": {"summary": " "}}, {}, "没有有效教学反馈"),
+            ({}, {"simulated": False}, "来源标记不一致"),
+            ({}, {"status": "PARTIAL"}, "未通过"),
+        ]:
+            with self.subTest(expected_error=expected_error), \
+                    patch.object(self.client, "problems", return_value=[seed]), \
+                    patch.object(self.client, "get", side_effect=[options, detail]), \
+                    patch.object(self.client, "submit", return_value={"evaluationId": 42}) as submit, \
+                    patch.object(self.client, "wait", return_value={**report, **flags}):
+                if expected_error:
+                    with self.assertRaisesRegex(ValueError, expected_error):
+                        self.client.verify_model(online=True)
+                else:
+                    verified = self.client.verify_model(online=True)
+                    self.assertTrue(verified["feedbackPresent"])
+                    self.assertNotIn("feedback", verified)
+                submit.assert_called_once()
+                self.assertTrue(submit.call_args.kwargs["allow_online"])
+
 
 @unittest.skipUnless(os.getenv("CODELENS_TEST_PORT"), "需要独立的本机双 Mock 测试服务")
 class ServiceTest(unittest.TestCase):
+    def test_model_probe_on_seeded_mock_stack(self):
+        client = CodeLens("http://127.0.0.1:" + os.environ["CODELENS_TEST_PORT"])
+        account = dict(username="model-smoke-" + uuid4().hex, password=uuid4().hex)
+        client.post("/auth/register", account)
+        with client.session(**account):
+            result = client.verify_model(online=False)
+            self.assertEqual((result["verdict"], result["llmMode"]), ("AC", "MOCK"))
+            self.assertTrue(result["feedbackPresent"])
+
     def test_cookie_csrf_revision_and_reports(self):
         client = CodeLens("http://127.0.0.1:" + os.environ["CODELENS_TEST_PORT"])
         account = dict(username="cli-" + uuid4().hex, password=uuid4().hex)
