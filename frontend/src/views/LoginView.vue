@@ -83,7 +83,7 @@ async function submit() {
 </template>
 
 <style scoped>
-.login { display:grid; grid-template-columns:1.05fr 1fr; min-height:100svh; background:white }
+.login { display:grid; grid-template-columns:1.05fr 1fr; min-height:100svh; background:var(--surface) }
 .poster,.entry { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:36px; position:relative }
 .poster { padding:92px 0 82px; color:#effffc; overflow:hidden; background:radial-gradient(ellipse at 47% 48%,#136364,transparent 59%),linear-gradient(145deg,#102737,#0c333f) }
 .flow { color:#46e6c546; width:185%; left:-50%; height:64%; top:16%; transform:rotate(-10deg) }

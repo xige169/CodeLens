@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler, Plug, ChevronRight } from '@lucide/vue'
 import { logout, message, restore, teacher, user } from './api'
+import ThemeToggle from './components/ThemeToggle.vue'
+import QuickJump from './components/QuickJump.vue'
 import LoginView from './views/LoginView.vue'
 
 const route = useRoute()
@@ -40,6 +42,7 @@ async function signOut() {
     <header class="app-header">
       <div class="bar">
         <RouterLink class="brand" to="/problems"><img src="/logo.svg" alt="">CodeLens</RouterLink>
+        <QuickJump :links="teacher ? [...links, {title:'模型接入',path:'/model-settings'}] : links" />
         <nav aria-label="主导航">
           <RouterLink v-for="link in links" :key="link.path" :to="link.path"
             :class="{ active: route.path.startsWith(link.path) }">
@@ -51,6 +54,7 @@ async function signOut() {
         <svg class="rail-waves" aria-hidden="true" viewBox="0 0 224 220" fill="none">
           <path v-for="i in 30" :key="i" :d="'M-10 '+(156+i*2)+' C 80 '+(220-i*4)+' 108 '+(20+i*6)+' 240 '+(75+i*3)" stroke="currentColor" stroke-width=".75"/>
         </svg>
+        <ThemeToggle/>
         <div class="account">
           <div class="avatar">{{ Array.from(user.username)[0].toUpperCase() }}</div>
           <div>

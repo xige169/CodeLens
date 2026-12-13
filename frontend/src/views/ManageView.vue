@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
 import { difficulties, kindName, stages } from '../format'
@@ -54,7 +54,9 @@ const requirements = computed(() => {
   return missing.length ? '发布前还需添加' + missing.join('、') : ''
 })
 
-onBeforeRouteLeave(() => !busy.value && (!dirty.value || confirm('离开后会丢失未保存的修改，继续离开？')))
+const confirmLeave = () => !busy.value && (!dirty.value || confirm('离开后会丢失未保存的修改，继续离开？'))
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate(confirmLeave)
 
 function changeTab(next: typeof tab.value) {
   if (next === tab.value || busy.value || !data.value) return
@@ -217,7 +219,7 @@ async function save(toggle = false) {
 fieldset { border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
 .test strong { max-width:280px }
-form > .row:last-child { position:sticky; bottom:0; background:#ffffffef; padding:12px 0; border-top:1px solid var(--line); z-index:2 }
-.test { background:#f5f9f9; border:1px solid var(--line); border-radius:12px; padding:18px }
+form > .row:last-child { position:sticky; bottom:0; background:var(--surface); padding:12px 0; border-top:1px solid var(--line); z-index:2 }
+.test { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:18px }
 @media(min-width:760px) { .limits { grid-template-columns:repeat(3,1fr) } }
 </style>

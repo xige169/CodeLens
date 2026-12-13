@@ -202,6 +202,70 @@ class ApiTest {
         }
     }
 
+    private JsonNode exercise(Browser student, long id) throws Exception {
+        for (var item : student.get("/practice")) if (item.path("id").asLong()==id) return item;
+        throw new AssertionError("missing published problem");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void practiceIsPersonalAndRanksValidScoresIndependentlyOfPasses() throws Exception {
+        var student=new Browser().login(false);
+        var other=new Browser().login(false);
+        var teacher=new Browser().login(true);
+        var problem=student.get("/problems").at("/items/0");
+        long pid=problem.path("id").asLong();
+        String bookmark="/practice/"+pid+"/bookmark";
+        new Browser().call(401,"GET","/practice",null);
+        teacher.call(403,"GET","/practice",null);
+        teacher.call(403,"PUT",bookmark,null);
+        student.call(204,"PUT",bookmark,null);
+        student.call(204,"PUT",bookmark,null);
+        var initial=exercise(student,pid);
+        assertThat(initial.path("bookmarked").asBoolean()).isTrue();
+        assertThat(initial.path("bestScore").isNull()).isTrue();
+        assertThat(initial.path("passed").asBoolean()).isFalse();
+        assertThat(initial.toString()).doesNotContain("sourceCode","referenceCode","testCases");
+        assertThat(exercise(other,pid).path("bookmarked").asBoolean()).isFalse();
+
+        // Real and simulated rounds in the isolated test database, without calling a remote model.
+        var fixture=new com.aijudge.judge.Fixtures(json).tasks().stream()
+                .filter(t -> t.title().equals(problem.path("title").asString())).findFirst().orElseThrow();
+        for (String kind : List.of("AC","BOUNDARY","CE")) {
+            String source=fixture.examples().stream().filter(x -> x.kind().equals(kind)).findFirst().orElseThrow().source();
+            var ticket=student.call(202,"POST","/submissions",Map.of("problemId",pid,"sourceCode",source));
+            long eid=ticket.path("evaluationId").asLong();
+            awaitResult(student,eid);
+            if (kind.equals("AC")) {
+                var mock=exercise(student,pid);
+                assertThat(mock.path("simulatedPass").asBoolean()).isTrue();
+                assertThat(mock.path("simulatedScore").asBoolean()).isTrue();
+                assertThat(mock.path("passed").asBoolean()).isFalse();
+                jdbc.update("UPDATE evaluation SET judge_mode='DOCKER',llm_mode='ONLINE',total_score=0 WHERE id=?",eid);
+                var zero=exercise(student,pid);
+                assertThat(zero.path("bestScore").isNumber()).isTrue();
+                assertThat(zero.path("bestScore").asInt()).isZero();
+                assertThat(zero.path("passed").asBoolean()).isTrue();
+                var repeat=teacher.call(202,"POST","/submissions/"+ticket.path("submissionId").asLong()+"/evaluations",null);
+                long next=repeat.path("evaluationId").asLong();
+                awaitResult(student,next);
+                assertThat(exercise(student,pid).path("attempts").asInt()).isOne();
+                jdbc.update("UPDATE evaluation SET llm_mode='ONLINE',total_score=95 WHERE id=?",next);
+                assertThat(exercise(student,pid).path("bestEvaluationId").asLong()).isEqualTo(next);
+            }
+        }
+        var result=exercise(student,pid);
+        assertThat(result.path("attempts").asInt()).isEqualTo(3);
+        assertThat(result.path("passed").asBoolean()).isTrue();
+        assertThat(result.path("lastVerdict").asString()).isEqualTo("CE");
+        assertThat(result.path("bestScore").asInt()).isEqualTo(95);
+        assertThat(exercise(other,pid).path("attempts").asInt()).isZero();
+        student.call(204,"DELETE",bookmark,null);
+        assertThat(exercise(student,pid).path("bookmarked").asBoolean()).isFalse();
+    }
+
     @Test
     void allDemoSubmissionsProduceStableEvidence() throws Exception {
         var student = new Browser().login(false);
@@ -294,7 +358,10 @@ class ApiTest {
         assertThat(eval.path("status").asString()).isEqualTo("FAILED");
         assertThat(eval.path("primaryError").isNull()).isTrue();
         assertThat(eval.path("failure").asString()).contains("模拟数据");
+        assertThat(exercise(student,pid).path("attempts").asInt()).isOne();
+        assertThat(exercise(student,pid).path("bestScore").isNull()).isTrue();
         teacher.call(200,"PUT",path+"/reference",Map.of("referenceCode","new_reference"));
+        assertThat(exercise(student,pid).path("attempts").asInt()).isZero();
         teacher.call(200,"PUT",path+"/test-cases",List.of(normal,normal,Map.of(
                 "kind","BOUNDARY","visible",false,"inputData","9","expectedOutput","9")));
         String sub="/submissions/"+submitted.path("submissionId").asLong();

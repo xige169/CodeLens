@@ -154,7 +154,7 @@ async function repeat() {
       </p>
       <p v-else-if="report.status === 'PARTIAL'" class="notice">{{ report.failure }}。本轮无有效总分。</p>
 
-      <ScorePanel v-if="data.dimensions.length" :report="report" :rows="data.dimensions" :rules="data.rules" />
+      <ScorePanel v-if="data.dimensions.length" :report="report" :submission="data.submission" :rows="data.dimensions" :rules="data.rules" />
       <section class="panel">
         <div ref="tabs" class="tabs">
           <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
@@ -254,10 +254,10 @@ async function repeat() {
 .diagnosis .muted { font-size:12px }
 .diagnosis pre { background:#132e3c; color:#d9f8f1; padding:16px 20px; line-height:1.85 }
 .diagnosis p,pre,.teaching > div,.teaching p,.teaching button { margin-top:13px }
-.advice { color:#365560 }
+.advice { color:var(--subink) }
 .advice strong { color:var(--ink); margin-right:8px }
 .advice svg { color:#078776; vertical-align:middle; margin-right:6px }
-.teaching { background:linear-gradient(110deg,#e4f8ef,#eff8fb); border:1px solid #d5efe6; border-radius:14px; padding:19px 22px; color:#2e5157 }
+.teaching { background:linear-gradient(110deg,var(--card-wash),var(--accent-wash)); border:1px solid var(--line); border-radius:14px; padding:19px 22px; color:var(--subink) }
 .teaching h3 { color:var(--blue) }
 .muted { overflow-wrap:anywhere }
 .foot { justify-content:center; font-size:12px }

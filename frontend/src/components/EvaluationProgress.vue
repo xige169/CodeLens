@@ -76,7 +76,7 @@ li { display:flex; gap:15px; align-items:center; color:var(--muted); padding:9px
 li span { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--paper) }
 li small { margin-left:auto }
 .done span { background:var(--tint); color:var(--blue) }
-.active span { color:white; background:var(--blue); box-shadow:0 0 0 5px var(--tint) }
+.active span { color:var(--surface); background:var(--blue); box-shadow:0 0 0 5px var(--tint) }
 .active,.active small { color:var(--blue) }
 @media(max-width:700px) {
   .processing { grid-template-columns:minmax(0,1fr) }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Clock3, Cpu, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
 import { ApiError, message, request, useLoad } from '../api'
 import { difficulties, kindName } from '../format'
@@ -47,7 +47,9 @@ const { data, error, retry } = useLoad(async signal => {
   return { ...current, previous }
 })
 
-onBeforeRouteLeave(() => code.value === saved.value || confirm('离开后未提交的代码会丢失，确定离开？'))
+const confirmLeave = () => code.value === saved.value || confirm('离开后未提交的代码会丢失，确定离开？')
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate(confirmLeave)
 
 function replaceCode(text: string) {
   if (code.value !== template && code.value !== text && !confirm('用所选代码覆盖当前编辑内容？')) return
@@ -172,7 +174,7 @@ async function submit() {
 .workspace { grid-template-columns:minmax(0,4fr) minmax(0,6fr); align-items:start }
 .workspace h3 { display:flex; align-items:center; gap:9px }
 .workspace h3:before { content:""; width:4px; height:15px; background:linear-gradient(#46ccaf,#078c7d); border-radius:5px }
-.workspace section:first-child { background:linear-gradient(140deg,#ecfcf5,white 36%) }
+.workspace section:first-child { background:linear-gradient(140deg,var(--card-wash),var(--surface) 36%) }
 .workspace .notice { font-size:13px }
 .coding h2 { font:650 16px var(--mono) }
 .coding h2 svg { color:var(--blue) }
@@ -190,8 +192,8 @@ async function submit() {
 .coding .primary { min-width:140px }
 h3 + p,pre,.notice .row:not(:empty) { margin-top:8px }
 .examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#a9d2c9 }
-.examples button:disabled { background:transparent; color:#245f56; opacity:1 }
-.sample { color:#435475; font-size:13px }
+.examples button:disabled { background:transparent; color:var(--subink); opacity:1 }
+.sample { color:var(--subink); font-size:13px }
 .sample .fields { margin-top:12px }
 @media(max-width:900px) { .workspace { grid-template-columns:minmax(0,1fr) } }
 </style>

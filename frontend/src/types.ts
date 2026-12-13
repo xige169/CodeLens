@@ -52,6 +52,8 @@ export interface Options extends Modes {
 }
 export interface Ticket { evaluationId: number, submissionId: number }
 export interface HistoryRow extends Modes {
+  ruleVersion?: string
+  revision: number
   problemTitle: string
   studentName: string
   id: number
@@ -120,4 +122,20 @@ export interface Standards {
 export interface Dictionary {
   version: string
   categories: Record<string, { name: string, subtypes: Record<string, string> }>
+}
+
+export interface Exercise extends Pick<Problem, 'id' | 'title' | 'difficulty' | 'description' | 'timeLimitMs' | 'memoryMb' | 'revision'> {
+  bookmarked: boolean
+  attempts: number
+  passed: boolean
+  simulatedPass: boolean
+  bestScore: number | null
+  bestEvaluationId: number | null
+  simulatedScore: boolean
+  lastSubmissionId: number | null
+  lastEvaluationId: number | null
+  lastSubmittedAt: string | null
+  lastStatus: string | null
+  lastVerdict: string | null
+  inProgress: boolean
 }

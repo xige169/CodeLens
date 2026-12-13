@@ -134,3 +134,17 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 保留原地址、模型和空密钥并将 mode 改为 MOCK 可暂停在线调用。仅提交 revision 和 mode=MOCK 会清除接入配置。教学系统旧版环境配置不自动迁移。
 
 **在线提交兼容说明**：当 submission-options 返回 ONLINE 时，客户端展示源码发送提示后，需在 POST /submissions 请求中带上 `"allowOnline":true`。缺少授权标记返回 409，不创建任务。模拟模式可省略此字段。Python 客户端使用 `submit ... --online`。
+
+## 学生个人题库
+
+以下接口仅对登录学生开放。学生身份来自会话，不接收其他学生的编号。写请求需附带当前会话的 CSRF 令牌。
+
+| 方法 | 路径 | 返回内容 |
+| --- | --- | --- |
+| GET | `/practice` | 已发布题目与本人进度的数组，按题号排序，描述最多 160 个字符。只含列表展示数据，不含源码、用例和参考解 |
+| PUT | `/practice/{id}/bookmark` | 收藏已发布的题目，成功返回 204，重复请求不增加记录 |
+| DELETE | `/practice/{id}/bookmark` | 移除本人的收藏，成功返回 204 |
+
+每项的 `attempts` 是当前题目版本的独立提交数，复评不会增加次数。`passed` 代表至少一次真实判题 AC，即使后来提交未通过也会保留。`simulatedPass` 单独记录模拟判题 AC。功能通过与数值评分相互独立。
+
+`bestScore` 与 `bestEvaluationId` 来自同一轮有效综合成绩，真实成绩优先，同分时取较新一轮。只有模拟成绩时 `simulatedScore=true`。没有有效成绩时两个字段均为 null，有效 0 分照常返回。`lastSubmissionId`、`lastSubmittedAt` 指向最新提交，`lastEvaluationId`、`lastStatus`、`lastVerdict` 指向该提交最新一轮评测。`inProgress` 表示该题本版仍有未结束的评测。`bookmarked` 与题目绑定，题目更新后保留。

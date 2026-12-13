@@ -69,9 +69,9 @@ const categories = computed(() => Object.entries(data.value?.dictionary.categori
 .criterion:nth-child(4) h3:before { background:#3074b4 }
 .criterion:nth-child(5) h3:before { background:#7159b7 }
 .criterion:nth-child(6) h3:before { background:#ae601c }
-.criterion p { flex:1 1 60%; color:#506571 }
+.criterion p { flex:1 1 60%; color:var(--subink) }
 .groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:12px; align-items:start }
-details[open] { border-color:#a8ddd6; background:#f7fffc }
+details[open] { border-color:var(--blue); background:var(--card-wash) }
 details .between { padding:10px 6px; border-top:1px solid var(--line); gap:4px }
 code { color:var(--muted); overflow-wrap:anywhere; font-size:12px }
 </style>

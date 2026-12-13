@@ -5,6 +5,10 @@ import '@fontsource-variable/jetbrains-mono/index.css'
 import './style.css'
 import App from './App.vue'
 
+try {
+  if (localStorage.getItem('codelens-theme') === 'dark') document.documentElement.classList.add('dark')
+} catch { /* The theme can still be changed without storage. */ }
+
 const history = () => import('./views/HistoryView.vue')
 const manage = () => import('./views/ManageView.vue')
 const router = createRouter({

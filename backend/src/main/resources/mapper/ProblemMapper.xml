@@ -50,4 +50,54 @@
   </update>
   <delete id="removeCase">DELETE FROM test_case WHERE id=#{id}</delete>
   <delete id="clearCases">DELETE FROM test_case WHERE problem_id=#{problemId}</delete>
+
+  <insert id="bookmark">
+    INSERT INTO problem_bookmark(student_id,problem_id) VALUES(#{studentId},#{problemId})
+    ON DUPLICATE KEY UPDATE problem_id=problem_id
+  </insert>
+  <delete id="unbookmark">
+    DELETE FROM problem_bookmark WHERE student_id=#{studentId} AND problem_id=#{problemId}
+  </delete>
+
+  <!-- Rank all rounds, but count submissions once. A new revision starts fresh. -->
+  <select id="practice" resultType="com.aijudge.problem.PracticeController$Exercise">
+    WITH rounds AS (
+      SELECT s.problem_id,s.id AS submission_id,s.created_at,e.id AS evaluation_id,e.status,j.verdict,
+             e.judge_mode='MOCK' AS mock_judge,
+             (e.judge_mode='MOCK' OR e.llm_mode='MOCK') AS simulated,
+             CASE WHEN e.score_valid AND e.status='COMPLETED' THEN e.total_score END AS score
+      FROM submission s
+      JOIN problem p ON p.id=s.problem_id AND p.revision=s.revision AND p.status='PUBLISHED'
+      JOIN evaluation e ON e.submission_id=s.id
+      LEFT JOIN judge_result j ON j.id=e.judge_id
+      WHERE s.student_id=#{studentId}
+    ), ranked AS (
+      SELECT rounds.*,
+             ROW_NUMBER() OVER (PARTITION BY problem_id ORDER BY submission_id DESC,evaluation_id DESC) AS recent,
+             ROW_NUMBER() OVER (PARTITION BY problem_id ORDER BY score IS NULL,simulated,score DESC,evaluation_id DESC) AS ranking
+      FROM rounds
+    ), progress AS (
+      SELECT problem_id,COUNT(DISTINCT submission_id) AS attempts,
+             MAX(CASE WHEN verdict='AC' AND NOT mock_judge THEN 1 ELSE 0 END) AS passed,
+             MAX(CASE WHEN verdict='AC' AND mock_judge THEN 1 ELSE 0 END) AS simulated_pass,
+             MAX(CASE WHEN ranking=1 THEN score END) AS best_score,
+             MAX(CASE WHEN ranking=1 AND score IS NOT NULL THEN evaluation_id END) AS best_evaluation_id,
+             MAX(CASE WHEN ranking=1 AND score IS NOT NULL THEN simulated ELSE 0 END) AS simulated_score,
+             MAX(submission_id) AS last_submission_id,MAX(created_at) AS last_submitted_at,
+             MAX(CASE WHEN recent=1 THEN evaluation_id END) AS last_evaluation_id,
+             MAX(CASE WHEN recent=1 THEN status END) AS last_status,
+             MAX(CASE WHEN recent=1 THEN verdict END) AS last_verdict,
+             MAX(status IN ('PENDING','COMPILING','RUNNING','EVALUATING')) AS in_progress
+      FROM ranked GROUP BY problem_id
+    )
+    SELECT p.id,p.title,LEFT(p.description,160) AS description,p.difficulty,p.revision,p.time_limit_ms,p.memory_mb,
+           b.problem_id IS NOT NULL AS bookmarked,COALESCE(g.attempts,0) AS attempts,COALESCE(g.passed,0) AS passed,
+           COALESCE(g.simulated_pass,0) AS simulated_pass,g.best_score,g.best_evaluation_id,
+           COALESCE(g.simulated_score,0) AS simulated_score,g.last_submission_id,g.last_evaluation_id,
+           g.last_submitted_at,g.last_status,g.last_verdict,COALESCE(g.in_progress,0) AS in_progress
+    FROM problem p
+    LEFT JOIN progress g ON g.problem_id=p.id
+    LEFT JOIN problem_bookmark b ON b.problem_id=p.id AND b.student_id=#{studentId}
+    WHERE p.status='PUBLISHED' ORDER BY p.id
+  </select>
 </mapper>

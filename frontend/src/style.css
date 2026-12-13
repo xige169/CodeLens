@@ -1,5 +1,5 @@
 :root {
-  --ink:#122e3b; --muted:#5e7480; --line:#dfe9eb; --blue:#007d72; --tint:#e2f7f1;
+  --surface:white; --subink:#365560; --card-wash:#ecfcf5; --accent-wash:#eff8fb; --track:#edf2f4; --amber:#ae620c; --ink:#122e3b; --muted:#5e7480; --line:#dfe9eb; --blue:#007d72; --tint:#e2f7f1;
   --paper:#f2f7f8; --green:#007459; --red:#bd3f4b; --rail:222px;
   --mono:'JetBrains Mono Variable','Noto Sans Mono CJK SC',monospace;
   font:14px/1.65 'Manrope Variable','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif;
@@ -51,7 +51,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px 17px; backgroun
 .bar { height:100%; flex-direction:column; align-items:stretch; padding:32px 16px 20px; overflow:auto }
 .brand,.brand:hover { font-size:23px; letter-spacing:-1px; font-weight:800; color:white }
 .brand img { width:38px }
-.bar .brand { margin:0 10px 38px }
+.bar .brand { margin:0 10px 19px }
 nav { flex-direction:column; align-items:stretch; gap:7px }
 nav a { color:#b3c9d1; font-weight:550; border-radius:12px; position:relative; gap:14px; padding:14px 16px; white-space:nowrap; font-size:15px }
 nav a:hover { background:#ffffff0c; color:#fff }
@@ -134,5 +134,53 @@ details[open] > div { animation:enter .25s ease-out }
   .tabs button { font-size:13px; padding-block:14px }
 }
 @media(prefers-reduced-motion:reduce) {
-  *,*::before,*::after { animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important }
+  *,*::before,*::after { animation-delay:0s!important; animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important; scroll-behavior:auto!important }
 }
+
+.bar nav { margin-top:12px }
+.bar .account { padding-inline:9px }
+html:has(dialog[open]) { overflow:hidden }
+::view-transition-old(root),::view-transition-new(root) { animation:none; mix-blend-mode:normal }
+::view-transition-new(root) { z-index:1 }
+@media(max-width:960px) {
+  .bar .brand,.bar nav { margin:0 }
+  .bar .account { margin:0; padding:0 }
+  .bar { gap:6px }
+}
+@media(max-width:400px) {
+  .bar .brand { font-size:17px; gap:4px }
+  .bar .brand img { width:29px }
+  .bar .account strong { max-width:17vw }
+  .bar { gap:4px }
+}
+html.dark {
+  color-scheme:dark; --subink:#c6dce4; --card-wash:#163b41; --accent-wash:#162f40; --track:#2d465a; --surface:#142939; --paper:#0d202e; --ink:#e4f3f6; --muted:#a3b9c5;
+  --line:#2b4352; --blue:#68dec7; --tint:#1a4142; --amber:#ffc276; --green:#65e6b6; --red:#ff96a1;
+}
+html.dark body { background:radial-gradient(ellipse at 95% 0%,#12353d,transparent 50%),#0a1926; background-attachment:fixed }
+.dark .app-header { background:radial-gradient(circle at 10% 82%,#103840,transparent 32%),#0a1d2b; border-right:1px solid #203b4e }
+.dark :is(.panel,.login,.skeleton) { background:var(--surface); box-shadow:0 8px 20px #0000000f }
+.dark :is(input,textarea,select) { background-color:#102432; border-color:#385260 }
+.dark :is(button,.button):not(.primary,.link,.icon,.theme-toggle,.jump,[role=option],.segments button,.tabs button) { background-color:#1b3547; border-color:#395060; color:var(--ink) }
+.dark :is(button,.button):not(.primary,.theme-toggle,.jump):hover:not(:disabled),.dark a:not(.primary,.brand,nav a,.go):hover { color:var(--blue); background-color:var(--tint) }
+.dark .primary,.dark .primary:hover:not(:disabled) { background:linear-gradient(120deg,#78efc9,#44d0bf); color:#092b31 }
+.dark :is(.notice,.success) { background:#173b42; color:#b9f7ea }
+.dark .good { background:#13423c }
+.dark .warn { background:#453525; color:#ffca84 }
+.dark :is(.alert,.bad) { background:#472733; color:#ffc0c4 }
+.dark .badge:not(.good,.warn,.blue,.bad) { color:#b3c8d5; background:#294151 }
+.dark .prose { color:var(--subink) }
+.dark th,.dark tr:hover td { background:#1c3445 }
+.dark button.danger:not(:disabled) { color:var(--red) }
+.dark .account .icon:hover { color:#bffaff }
+.dark th,.dark td,.dark .groups details { border-color:var(--line) }
+.dark .workspace .examples button { color:var(--ink) }
+.dark .chart text { fill:var(--ink) }
+.dark .chart svg > g:first-of-type { stroke:#7293a1 }
+.dark .chart svg > g:first-of-type path { fill-opacity:.035 }
+.dark .chart .unfold polygon { stroke:#66eace }
+.dark .panel.hero { background:linear-gradient(120deg,#173743,#15474b); border-color:var(--line) }
+.dark a.problem:hover { background:#1a3544 }
+.dark .problem .action { color:var(--blue) }
+html.dark .skeleton :is(i,span) { background:linear-gradient(95deg,#1f3747,#274858,#1f3747); background-size:250% }
+.dark .topic { filter:saturate(.88) brightness(.94) }

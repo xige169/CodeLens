@@ -140,3 +140,11 @@ CREATE TABLE IF NOT EXISTS model_settings (
   encrypted_key VARBINARY(8192)
 );
 INSERT IGNORE INTO model_settings (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS problem_bookmark (
+  student_id BIGINT NOT NULL,
+  problem_id BIGINT NOT NULL,
+  PRIMARY KEY (student_id, problem_id),
+  FOREIGN KEY (student_id) REFERENCES sys_user(id),
+  FOREIGN KEY (problem_id) REFERENCES problem(id)
+);

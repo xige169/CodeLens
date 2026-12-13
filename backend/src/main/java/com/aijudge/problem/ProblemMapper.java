@@ -7,6 +7,9 @@ import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
 public interface ProblemMapper {
+    List<PracticeController.Exercise> practice(long studentId);
+    void bookmark(long studentId, long problemId);
+    void unbookmark(long studentId, long problemId);
     Problem find(long id, boolean lock);
     List<Problem> list(boolean teacher, String title, String status, int offset, int limit);
     long count(boolean teacher, String title, String status);
