@@ -86,9 +86,14 @@ public class HybridEvaluator {
                 new Call(model,body,raw,(System.nanoTime()-start)/1_000_000,status));
     }
 
+    private static boolean validFeedbackItems(List<String> items) {
+        return items != null && items.stream().allMatch(item -> item != null && !item.isBlank());
+    }
+
     static void validateReview(Review candidate, boolean ce) {
-        check(candidate.feedback()!=null && !candidate.feedback().summary().isBlank() &&
-                candidate.feedback().strengths()!=null && candidate.feedback().improvements()!=null);
+        Feedback feedback = candidate.feedback();
+        check(feedback != null && feedback.summary() != null && !feedback.summary().isBlank() &&
+                validFeedbackItems(feedback.strengths()) && validFeedbackItems(feedback.improvements()));
         check(ce ? candidate.marks().isEmpty() : candidate.marks().keySet().equals(Standards.METRICS.keySet()));
         candidate.marks().forEach((k,m) -> check(m.points()!=null && m.points()>=0 &&
                 m.points()<=Standards.METRICS.get(k).max() && !m.basis().isBlank() && m.basis().length()<=1000));

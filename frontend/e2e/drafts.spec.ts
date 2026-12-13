@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function workspace(page: Page) {
+  const session = { id: 1, revision: 1, accepted: false }
+  await page.route('**/api/v1/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: session.id, role: 'STUDENT', username: 'student' } })
+    if (path.endsWith('/auth/csrf')) return route.fulfill({ json: { token: 'fixture' } })
+    if (path.endsWith('/auth/logout')) return route.fulfill({ status: 204 })
+    if (path.endsWith('/samples')) return route.fulfill({ json: [] })
+    if (path.endsWith('/submission-options')) return route.fulfill({ json: { judgeMode: 'DOCKER', llmMode: 'MOCK', examples: [] } })
+    if (path.endsWith('/submissions/5')) return route.fulfill({ json: { id: 5, sourceCode: '// original', problem: { id: 1, revision: 1 } } })
+    if (path.endsWith('/submissions')) return session.accepted
+      ? route.fulfill({ json: { evaluationId: 10 } })
+      : route.fulfill({ status: 500, json: { detail: '提交失败' } })
+    if (path.includes('/problems/')) return route.fulfill({ json: {
+      id: Number(path.split('/').pop()), title: '练习', revision: session.revision,
+    } })
+    return route.fulfill({ status: 404 })
+  })
+  await page.goto('/#/problems/1')
+  const editor = page.getByLabel('C++ 源码')
+  await editor.click()
+  await page.keyboard.insertText('// draft')
+  return { session, editor }
+}
+
+test('刷新和切题可恢复草稿，区分账号和历史提交，旧题面有提示', async ({ page }) => {
+  const { session, editor } = await workspace(page)
+  await page.goto('/#/problems/2')
+  await expect(editor).not.toContainText('// draft')
+  await page.goto('/#/problems/1?from=5')
+  await expect(editor).toContainText('// original')
+  session.id = 2
+  await page.goto('/#/problems/1')
+  await page.reload()
+  await expect(editor).toContainText('include')
+  await expect(editor).not.toContainText('// draft')
+  session.id = 1
+  session.revision++
+  await page.reload()
+  await expect(editor).toContainText('// draft')
+  await expect(page.getByText(/草稿来自旧版/)).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByText('丢弃草稿').click()
+  await page.reload()
+  await expect(editor).toContainText('include')
+  await expect(editor).not.toContainText('// draft')
+})
+
+test('提交失败保留，服务接受后清除', async ({ page }) => {
+  const { session, editor } = await workspace(page)
+  await page.getByText('提交评测').click()
+  await expect(page.getByRole('alert')).toContainText('提交失败')
+  await page.reload()
+  await expect(editor).toContainText('// draft')
+  session.accepted = true
+  await page.getByText('提交评测').click()
+  await expect(page).toHaveURL(/evaluations\/10$/)
+  await page.goto('/#/problems/1')
+  await expect(editor).toContainText('include')
+  await expect(editor).not.toContainText('// draft')
+})
+
+test('主动退出清除本人草稿', async ({ page }) => {
+  const { editor } = await workspace(page)
+  await expect(page.getByText(/草稿已暂存/)).toBeVisible()
+  await page.route('**/api/v1/auth/logout', route => route.fulfill({ status: 500, json: { detail: '退出失败' } }), { times: 1 })
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByLabel('退出登录').click()
+  await expect(page.getByRole('alert')).toContainText('退出失败')
+  await page.reload()
+  await expect(editor).toContainText('// draft')
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByLabel('退出登录').click()
+  await expect(page.getByText('欢迎回来')).toBeVisible()
+  await page.reload()
+  await page.goto('/#/problems/1')
+  await expect(editor).toContainText('include')
+  await expect(editor).not.toContainText('// draft')
+})
+
+test('禁用存储时提示并保留离开确认', async ({ page }) => {
+  await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('blocked') } })
+  const { editor } = await workspace(page)
+  await expect(page.getByRole('alert')).toContainText('无法同步')
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.getByText('本题提交').click()
+  await expect(editor).toContainText('// draft')
+})

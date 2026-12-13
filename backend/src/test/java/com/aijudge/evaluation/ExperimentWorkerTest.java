@@ -64,6 +64,18 @@ class ExperimentWorkerTest {
     }
 
     @Test
+    void blindRejectsNullFeedbackItemsButAcceptsEmptyLists() {
+        prediction.put("feedback",new Feedback("ok",Collections.singletonList(null),List.of()));
+        var bad = source.evaluate(problem,"ref",code);
+        assertThat(bad.call().status()).isEqualTo("INVALID_RESPONSE");
+        assertThat(bad.review()).isNull();
+        assertThat(bad.scores().total()).isNull();
+
+        prediction.put("feedback",new Feedback("ok",List.of(),List.of()));
+        assertThat(source.evaluate(problem,"ref",code).call().status()).isEqualTo("OK");
+    }
+
+    @Test
     void blindPredictedCeKeepsFeedbackAndNoMarks() {
         prediction.put("issues",List.of(new SourceEvaluator.Finding("COMPILE_ERROR","SYNTAX_ERROR",
                 1,1,"return","reason","fix",0.8,false)));

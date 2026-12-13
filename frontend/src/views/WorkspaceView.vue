@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Clock3, Cpu, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
-import { ApiError, message, request, useLoad } from '../api'
+import { ApiError, message, request, useLoad, user } from '../api'
+import { draftPrefix } from '../drafts'
 import { difficulties, kindName } from '../format'
 import type { Options, Problem, Submission, TestCase, Ticket } from '../types'
 import CodeEditor from '../components/CodeEditor.vue'
@@ -47,12 +48,63 @@ const { data, error, retry } = useLoad(async signal => {
   return { ...current, previous }
 })
 
-const confirmLeave = () => code.value === saved.value || confirm('离开后未提交的代码会丢失，确定离开？')
+const draftError = ref(false)
+const restored = ref(false)
+const olderRevision = ref(false)
+let draftKey = ''
+
+// App remounts this view for each full route, including changes to ?from.
+watch(data, current => {
+  if (!current || !user.value || draftKey) return
+  const key = draftPrefix(user.value.id) + current.problem.id + ':' + (current.previous?.id ?? 'new')
+  try {
+    const raw = sessionStorage.getItem(key)
+    if (!raw) return
+    const draft = JSON.parse(raw)
+    if (typeof draft?.code !== 'string' || draft.code === saved.value) return
+    code.value = draft.code
+    restored.value = true
+    olderRevision.value = draft.revision !== current.problem.revision
+  } catch {
+    draftError.value = true
+  } finally {
+    draftKey = key
+  }
+})
+
+watch([code, saved], () => {
+  if (!draftKey || !data.value) return
+  try {
+    if (code.value === saved.value) {
+      sessionStorage.removeItem(draftKey)
+      olderRevision.value = false
+    } else {
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        code: code.value, revision: data.value.problem.revision,
+      }))
+    }
+    draftError.value = false
+  } catch {
+    draftError.value = true
+  }
+  restored.value = false
+}, { flush: 'sync' })
+
+function warnUnsaved(event: BeforeUnloadEvent) {
+  if (draftError.value && code.value !== saved.value) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+}
+onMounted(() => window.addEventListener('beforeunload', warnUnsaved))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnsaved))
+
+const confirmLeave = () => code.value === saved.value || !draftError.value || confirm('离开后未提交的代码会丢失，确定离开？')
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate(confirmLeave)
 
 function replaceCode(text: string) {
-  if (code.value !== template && code.value !== text && !confirm('用所选代码覆盖当前编辑内容？')) return
+  if ((code.value !== template || saved.value !== template) && code.value !== text && !confirm('用所选代码覆盖当前编辑内容？')) return
   code.value = text
 }
 
@@ -154,6 +206,12 @@ async function submit() {
         </div>
         <div v-if="data.options.llmMode === 'ONLINE'" class="notice">提交后源码会发送给配置的在线模型进行分析。</div>
         <div v-else-if="data.options.judgeMode === 'DOCKER'" class="notice">真实判题已启用。模拟模型仅为预置源码提供反馈，其他代码保留规则评分。</div>
+        <p v-if="draftError" class="alert" role="alert">无法同步本标签页的草稿，请在离开前复制代码。</p>
+        <div v-else-if="code !== saved" class="between muted">
+          <span role="status">{{ restored ? '已恢复本标签页草稿' : '草稿已暂存于本标签页' }}，关闭标签页或退出登录后清除。</span>
+          <button class="link" :disabled="busy" @click="replaceCode(saved)">丢弃草稿</button>
+        </div>
+        <p v-if="olderRevision" class="notice">草稿来自旧版题目，请核对当前题面后再提交。</p>
         <CodeEditor v-model="code" label="C++ 源码" />
         <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
         <div class="between">
