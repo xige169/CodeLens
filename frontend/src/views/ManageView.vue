@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
 import { difficulties, kindName, stages } from '../format'
 import type { CaseInput, Problem, ProblemInput, TestCase } from '../types'
+import CaseImport from '../components/CaseImport.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import LoadState from '../components/LoadState.vue'
 
@@ -18,7 +19,8 @@ const failure = ref('')
 const success = ref('')
 const kind = ref('')
 const visibility = ref('')
-const original = ref('')
+const original = reactive({ statement: '', reference: '', cases: '' })
+const lastBatch = ref<CaseInput[]>([])
 const { data, error, retry } = useLoad(async signal => {
   let problem: Problem | undefined
   let reference = ''
@@ -39,10 +41,29 @@ const { data, error, retry } = useLoad(async signal => {
     cases = tests.map(({ kind, visible, inputData, expectedOutput, feature }) => ({ kind, visible, inputData, expectedOutput, feature }))
   }
   const draft = { statement, reference, cases }
-  original.value = JSON.stringify(draft)
+  original.statement = JSON.stringify(statement)
+  original.reference = reference
+  original.cases = JSON.stringify(cases)
   return reactive({ problem, draft })
 })
-const dirty = computed(() => data.value && JSON.stringify(data.value.draft) !== original.value)
+const changes = computed(() => {
+  const draft = data.value?.draft
+  return {
+    statement: !!draft && JSON.stringify(draft.statement) !== original.statement,
+    reference: !!draft && draft.reference !== original.reference,
+    cases: !!draft && JSON.stringify(draft.cases) !== original.cases,
+  }
+})
+const dirty = computed(() => Object.values(changes.value).some(Boolean))
+watch(dirty, (changed, _, cleanup) => {
+  if (!changed) return
+  const warn = (event: BeforeUnloadEvent) => {
+    event.preventDefault()
+    event.returnValue = true
+  }
+  window.addEventListener('beforeunload', warn)
+  cleanup(() => window.removeEventListener('beforeunload', warn))
+})
 const published = computed(() => data.value?.problem?.status === 'PUBLISHED')
 const requirements = computed(() => {
   if (!data.value) return ''
@@ -60,12 +81,21 @@ onBeforeRouteUpdate(confirmLeave)
 
 function changeTab(next: typeof tab.value) {
   if (next === tab.value || busy.value || !data.value) return
-  if (dirty.value) {
-    if (!confirm('切换后会丢失未保存的修改，确定切换？')) return
-    data.value.draft = JSON.parse(original.value)
-  }
   success.value = failure.value = ''
   tab.value = next
+}
+function appendCases(rows: CaseInput[]) {
+  const cases = data.value!.draft.cases
+  if (busy.value || rows.length + cases.length > 100) return
+  cases.push(...rows)
+  lastBatch.value = rows
+  kind.value = visibility.value = failure.value = success.value = ''
+}
+function undoBatch() {
+  if (!confirm('移除最近追加的这批用例？本批后续编辑也会丢失。')) return
+  const draft = data.value!.draft
+  draft.cases = draft.cases.filter(row => !lastBatch.value.includes(row))
+  lastBatch.value = []
 }
 function addCase() {
   const cases = data.value!.draft.cases
@@ -77,7 +107,7 @@ function matches(c: CaseInput) {
 }
 
 async function save(toggle = false) {
-  if (!data.value || busy.value) return
+  if (!data.value || busy.value || (toggle ? dirty.value : !changes.value[tab.value])) return
   const { draft, problem } = data.value
   success.value = failure.value = ''
   if (toggle && published.value && !confirm('下架后学生将无法浏览或提交这道题，确定下架？')) return
@@ -86,7 +116,7 @@ async function save(toggle = false) {
   try {
     if (!problem) {
       const created = await request<{id:number}>('/problems', 'POST', draft.statement)
-      original.value = JSON.stringify(draft)
+      original.statement = JSON.stringify(draft.statement)
       busy.value = false
       await router.replace('/problems/' + created.id + '/edit')
       return
@@ -100,13 +130,17 @@ async function save(toggle = false) {
       if (tab.value === 'statement') {
         await request(path, 'PUT', draft.statement)
         Object.assign(problem, draft.statement)
+        original.statement = JSON.stringify(draft.statement)
       } else if (tab.value === 'reference') {
-        await request(path + '/reference', 'PUT', { referenceCode: draft.reference })
+        const referenceCode = draft.reference
+        await request(path + '/reference', 'PUT', { referenceCode })
+        original.reference = referenceCode
       } else {
         await request(path + '/test-cases', 'PUT', draft.cases)
+        original.cases = JSON.stringify(draft.cases)
+        lastBatch.value = []
       }
       problem.revision++
-      original.value = JSON.stringify(draft)
       success.value = '已保存，题目已更新'
     }
   } catch (e) {
@@ -144,9 +178,9 @@ async function save(toggle = false) {
     <p v-else-if="!data.problem" class="notice">先创建草稿，再添加参考答案和测试用例并发布。</p>
     <section class="panel">
       <div v-if="data.problem" class="tabs">
-        <button :class="{active:tab==='statement'}" @click="changeTab('statement')">题面信息</button>
-        <button :class="{active:tab==='reference'}" @click="changeTab('reference')">参考答案</button>
-        <button :class="{active:tab==='cases'}" @click="changeTab('cases')">测试用例 ({{ data.draft.cases.length }})</button>
+        <button :class="{active:tab==='statement'}" @click="changeTab('statement')" :aria-pressed="tab==='statement'">题面信息<span v-if="changes.statement" aria-label="未保存" class="dot">●</span></button>
+        <button :class="{active:tab==='reference'}" @click="changeTab('reference')" :aria-pressed="tab==='reference'">参考答案<span v-if="changes.reference" aria-label="未保存" class="dot">●</span></button>
+        <button :class="{active:tab==='cases'}" @click="changeTab('cases')" :aria-pressed="tab==='cases'">测试用例 ({{ data.draft.cases.length }})<span v-if="changes.cases" aria-label="未保存" class="dot">●</span></button>
       </div>
       <form class="stack pad" @submit.prevent="save()">
         <fieldset :disabled="busy" class="stack">
@@ -171,6 +205,7 @@ async function save(toggle = false) {
             <CodeEditor v-model="data.draft.reference" label="参考答案" />
           </template>
           <template v-else>
+            <CaseImport :available="100 - data.draft.cases.length" @append="appendCases" />
             <p class="muted">每题最多 100 条。特征摘要对学生可见，请勿填写隐藏输入或答案。保存会整组更新，包括被筛选隐藏的用例。</p>
             <div class="between">
               <div class="row">
@@ -187,7 +222,7 @@ async function save(toggle = false) {
             <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack">
               <div class="between">
                 <div class="row">
-                  <strong>{{ item.feature || (item.visible ? '公开测试' : '隐藏测试') }}</strong>
+                  <strong>#{{ index + 1 }} · {{ item.feature || (item.visible ? '公开测试' : '隐藏测试') }}</strong>
                   <select v-model="item.kind" aria-label="用例类别">
                     <option v-for="k in ['NORMAL','BOUNDARY']" :key="k" :value="k">{{ kindName(k) }}</option>
                   </select>
@@ -204,11 +239,13 @@ async function save(toggle = false) {
           </template>
         </fieldset>
         <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
-        <p v-else-if="success && !dirty" class="success" role="status">{{ success }}</p>
+        <p v-else-if="success && !changes[tab]" class="success" role="status">{{ success }}</p>
         <div class="row">
-          <button class="primary" :disabled="busy || !dirty || (tab === 'reference' && (!data.draft.reference.trim() || data.draft.reference.length > 65536))">
+          <button class="primary" :disabled="busy || !changes[tab] || (tab === 'reference' && (!data.draft.reference.trim() || data.draft.reference.length > 65536))">
             <Save />{{ busy ? '正在保存…' : !data.problem ? '创建草稿' : tab === 'cases' ? '保存全部用例' : tab === 'reference' ? '保存参考答案' : '保存题面' }}
           </button>
+          <button v-if="tab === 'cases' && lastBatch.some(row => data?.draft.cases.includes(row))" type="button" :disabled="busy" @click="undoBatch">撤回最近导入</button>
+          <small v-if="dirty && data.problem">切换页签保留修改，每次只保存当前页签。</small>
         </div>
       </form>
     </section>
@@ -216,6 +253,7 @@ async function save(toggle = false) {
 </template>
 
 <style scoped>
+.dot { font-size:10px; color:var(--amber) }
 fieldset { border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
 .test strong { max-width:280px }
