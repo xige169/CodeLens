@@ -78,5 +78,9 @@ test('教师预览未保存的题面，公开样例与发布后学生看到的�
     expect((await statement.textContent())?.replace('跳到代码编辑区 ↓', '')).toBe(projected)
   } finally {
     await student.close()
+    // Keep later student search tests independent of this synthetic problem.
+    page.once('dialog', prompt => prompt.accept())
+    await page.getByRole('button', { name: '下架题目' }).click()
+    await expect(page.getByText('题目已下架')).toBeVisible()
   }
 })
