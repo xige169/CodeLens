@@ -1,0 +1,94 @@
+name: Verify Docker Judge
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/verify-docker-judge.yml'
+      - 'docker/**'
+      - 'backend/pom.xml'
+      - 'backend/src/main/java/com/aijudge/config/**'
+      - 'backend/src/main/java/com/aijudge/judge/**'
+      - 'backend/src/main/java/com/aijudge/evaluation/**'
+      - 'backend/src/main/java/com/aijudge/submission/**'
+      - 'backend/src/main/java/com/aijudge/problem/**'
+      - 'backend/src/main/java/com/aijudge/testcase/**'
+      - 'backend/src/main/resources/mapper/**'
+      - 'backend/src/main/resources/mock/**'
+      - 'backend/src/test/java/com/aijudge/DockerJudgeTest.java'
+      - 'integration/codelens.py'
+      - 'sql/**'
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-docker-judge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-judge:
+    name: Real GCC and Docker Judge (no online model)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Build and exercise the runner
+        env:
+          TEST_DOCKER: 'true'
+        run: |
+          docker build -t ai-judge-cpp:1 ./docker
+          ./backend/mvnw -B -ntp -f backend/pom.xml -Dtest=DockerJudgeTest test
+      - name: Verify submit to report through HTTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          verification_dir="$(mktemp -d)"
+          teacher_password="$(openssl rand -hex 24)"
+          cd backend
+          APP_TEACHER_PASSWORD="$teacher_password" APP_MODEL_KEY_FILE="$verification_dir/model.key" \
+            APP_JUDGE_MODE=DOCKER APP_SEED=true SPRING_PROFILES_ACTIVE=test TEST_DB_URL='' \
+            SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18184 \
+            ./mvnw -B -ntp spring-boot:test-run >"$verification_dir/application.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$verification_dir"' EXIT
+          ready=0
+          for attempt in {1..180}; do
+            if curl --fail --silent --max-time 1 http://127.0.0.1:18184/api/v1/health/ready >/dev/null; then
+              ready=1
+              break
+            fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          if [[ "$ready" != 1 ]]; then
+            tail -30 "$verification_dir/application.log"
+            exit 1
+          fi
+          PYTHONPATH=../integration python3 - <<'PY'
+          import secrets
+          from codelens import CodeLens
+
+          client = CodeLens("http://127.0.0.1:18184")
+          account = {"username": "docker-smoke-" + secrets.token_hex(8), "password": secrets.token_hex(16)}
+          client.post("/auth/register", account)
+          with client.session(**account):
+              fixture = next(p for p in client.problems("最大元素") if p["title"] == "最大元素")
+              modes = client.get(f"/problems/{fixture['id']}/submission-options")
+              if (modes["judgeMode"], modes["llmMode"]) != ("DOCKER", "MOCK"):
+                  raise SystemExit("Expected real Docker Judge and Mock model; no submission made.")
+              result = client.verify_model(online=False)
+              if result["judgeMode"] != "DOCKER":
+                  raise SystemExit("The report does not identify the real Docker Judge.")
+              print("Real Docker Judge: authored MAX accepted with valid rules and Mock feedback.")
+          PY
