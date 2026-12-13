@@ -19,6 +19,7 @@ const router = createRouter({
     { path: '/submissions', component: history },
     { path: '/evaluations', component: history },
     { path: '/evaluations/:id', component: () => import('./views/ReportView.vue') },
+    { path: '/model-settings', component: () => import('./views/ModelSettingsView.vue'), meta: { role: 'TEACHER' } },
     { path: '/standards', component: () => import('./views/StandardsView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/problems' },
   ],

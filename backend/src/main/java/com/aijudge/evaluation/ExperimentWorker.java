@@ -1,6 +1,5 @@
 package com.aijudge.evaluation;
 
-import com.aijudge.config.Settings;
 import com.aijudge.evaluation.HybridEvaluator.*;
 import com.aijudge.judge.*;
 import com.aijudge.judge.JudgeExecutor.*;
@@ -48,9 +47,7 @@ public final class ExperimentWorker {
             model = required("LLM_MODEL");
             String base = required("LLM_BASE_URL");
             endpoint = Fixtures.hash(base);
-            var settings = new Settings(null,null,false,null,Settings.LlmMode.ONLINE,model,
-                    base,required("LLM_API_KEY"),null);
-            chat = new OpenAiCompatibleClient(settings)::chat;
+            chat = new OpenAiCompatibleClient(base,required("LLM_API_KEY"))::chat;
             String db = required("EXPERIMENT_DB_URL");
             if (!db.startsWith("jdbc:mysql:")) throw new IllegalArgumentException("实验日志需要 MySQL");
             var source = new DriverManagerDataSource(db,required("EXPERIMENT_DB_USER"),required("EXPERIMENT_DB_PASSWORD"));

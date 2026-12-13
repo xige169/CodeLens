@@ -47,6 +47,18 @@ class BenchmarkTest(unittest.TestCase):
         path.write_text(json.dumps(packet), encoding="utf-8")
         return tool.annotations(self.data, [path])
 
+    def test_primary_by_evidence_then_count_then_execution_order(self):
+        data = deepcopy(self.data)
+        row = self.packet([self.wa])["entries"][0]
+        data["facts"][self.wa]["cases"] = [dict(caseId=i, verdict="WA") for i in (9, 2, 4)]
+        unknown = dict(row["primaryError"], caseIds=[2, 4])
+        loop = dict(unknown, category="LOGIC_ERROR", subtype="LOOP_ERROR", startLine=1, endLine=1, caseIds=[9])
+        index = dict(loop, category="BOUNDARY_ERROR", subtype="OFF_BY_ONE", caseIds=[2, 4])
+        for winner, other in [(loop, unknown), (index, loop), (loop, dict(index, caseIds=[2]))]:
+            tool.validate_entry(data, dict(row, primaryError=winner, secondaryErrors=[other]))
+            with self.assertRaisesRegex(ValueError, "主错误"):
+                tool.validate_entry(data, dict(row, primaryError=other, secondaryErrors=[winner]))
+
     def test_candidate_rejects_drift_and_duplicate_keys(self):
         for name in (*tool.FILES, "manifest.json"):
             (self.tmp / name).write_bytes((tool.DATA / name).read_bytes())

@@ -49,8 +49,77 @@ class ApiTest {
     }
 
     @Test
+    void teacherConfiguresModelWithoutExposingCredentials() throws Exception {
+        String path="/model-settings";
+        var teacher=new Browser().login(true);
+        var student=new Browser().login(false);
+        var server=com.sun.net.httpserver.HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        String base="http://127.0.0.1:"+server.getAddress().getPort()+"/v1";
+        String secret="test-private-"+UUID.randomUUID();
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        server.createContext("/v1/chat/completions", exchange -> {
+            var body=json.readTree(exchange.getRequestBody().readAllBytes());
+            boolean valid=("Bearer "+secret).equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    && "test-chat".equals(body.path("model").asString());
+            if (valid) calls.incrementAndGet();
+            var bytes=json.writeValueAsBytes(Map.of("choices",List.of(Map.of("message",Map.of("content","{}")))));
+            exchange.sendResponseHeaders(valid ? 200 : 401,bytes.length);
+            try (var out=exchange.getResponseBody()) { out.write(bytes); }
+        });
+        server.start();
+        try {
+            new Browser().call(401,"GET",path,null);
+            long rev=teacher.get(path).path("revision").asLong();
+            var change=new HashMap<String,Object>(Map.of("mode","ONLINE","revision",rev,"model","test-chat",
+                    "baseUrl",base,"apiKey",secret));
+            student.call(403,"GET",path,null);
+            student.call(403,"PUT",path,change);
+            student.call(403,"POST",path+"/test",change);
+            change.put("baseUrl","http://example.org/v1");
+            teacher.call(400,"PUT",path,change);
+            change.put("baseUrl",base);
+            teacher.call(204,"POST",path+"/test",change);
+            assertThat(teacher.get(path).path("mode").asString()).isEqualTo("MOCK");
+            var saved=teacher.call(200,"PUT",path,change);
+            assertThat(saved.toString()).doesNotContain(secret,"apiKey","encrypted");
+            assertThat(teacher.get(path)).isEqualTo(saved);
+            assertThat(saved.path("hasKey").asBoolean()).isTrue();
+            String reveal=path+"/reveal?revision="+(rev+1);
+            student.call(403,"POST",reveal,null);
+            new Browser().call(401,"POST",reveal,null);
+            teacher.call(409,"POST",path+"/reveal?revision="+rev,null);
+            assertThat(teacher.call(200,"POST",reveal,null).path("apiKey").asString()).isEqualTo(secret);
+            teacher.call(409,"PUT",path,change);
+            change.put("revision",rev+1);
+            change.put("apiKey","");
+            change.put("baseUrl",base+"/other");
+            teacher.call(400,"POST",path+"/test",change);
+            teacher.call(400,"PUT",path,change);
+            change.put("baseUrl",base);
+            teacher.call(204,"POST",path+"/test",change);
+            long pid=student.get("/problems").at("/items/0/id").asLong();
+            var opts=student.get("/problems/"+pid+"/submission-options");
+            assertThat(opts.path("llmMode").asString()).isEqualTo("ONLINE");
+            var submission=new HashMap<String,Object>(Map.of("problemId",pid,"sourceCode",opts.at("/examples/0/sourceCode").asString()));
+            student.call(409,"POST","/submissions",submission);
+            submission.put("allowOnline",true);
+            long id=student.call(202,"POST","/submissions",submission).path("evaluationId").asLong();
+            assertThat(awaitResult(student,id).path("status").asString()).isEqualTo("PARTIAL");
+            assertThat(calls.get()).isEqualTo(3);
+        } finally {
+            server.stop(0);
+            var reset=teacher.call(200,"PUT",path,Map.of("revision",teacher.get(path).path("revision").asLong(),"mode","MOCK"));
+            assertThat(reset.path("hasKey").asBoolean()).isFalse();
+        }
+    }
+
+    @Test
     void cannotRegisterTeachersOrInspectPrivateCases() throws Exception {
         var student = new Browser().login(false);
+        for (String path : java.util.List.of("/evaluation-standards","/error-categories")) {
+            assertThat(student.get(path+"?version=1.0")).isEqualTo(student.get(path));
+            student.call(404,"GET",path+"?version=missing",null);
+        }
         assertThat(student.get("/auth/me").path("role").asString()).isEqualTo("STUDENT");
         student.call(403,"GET","/problems/1/test-cases",null);
         student.call(403,"GET","/problems/1/reference",null);
@@ -78,13 +147,59 @@ class ApiTest {
         var reference = teacher.get(path + "/reference").path("referenceCode").asString();
         var options = student.get(path + "/submission-options");
         assertThat(options.path("judgeMode").asString()).isEqualTo("MOCK");
-        assertThat(options.path("examples").size()).isEqualTo(2);
+        var kinds = new HashSet<String>();
         for (var example : options.path("examples")) {
             assertThat(example.size()).isEqualTo(2);
-            assertThat(example.path("kind").asString()).isIn("LOGIC","BOUNDARY");
+            kinds.add(example.path("kind").asString());
             assertThat(example.path("sourceCode").asString()).isNotBlank().isNotEqualTo(reference);
         }
+        assertThat(kinds).containsExactlyInAnyOrder("LOGIC","BOUNDARY","CE");
         assertThat(student.get("/problems?status=DRAFT").path("total").asInt()).isZero();
+    }
+
+    @Test
+    void integrationResultIsScopedToOneRoundAndNeverContainsPrivateFields() throws Exception {
+        var student = new Browser().login(false);
+        var teacher = new Browser().login(true);
+        var problem = student.get("/problems").at("/items/0");
+        long pid = problem.path("id").asLong();
+        int revision = problem.path("revision").asInt();
+        var examples = student.get("/problems/"+pid+"/submission-options").path("examples");
+        for (var example : examples) {
+            var submitted = student.call(202,"POST","/submissions",Map.of("problemId",pid,"revision",revision,
+                    "sourceCode",example.path("sourceCode").asString()));
+            long id = submitted.path("evaluationId").asLong();
+            var report = awaitResult(student,id);
+            String path = "/integrations/evaluations/"+id;
+            var summary = student.get(path);
+            assertThat(summary.propertyNames()).containsExactlyInAnyOrder("schemaVersion","evaluationId",
+                    "submissionId","problemId","revision","status","verdict","scoreValid","totalScore",
+                    "scores","diagnosticValid","primaryError","judgeMode","llmMode","simulated",
+                    "ruleVersion","promptVersion","reportPath");
+            assertThat(summary.path("schemaVersion").asString()).isEqualTo("1.0");
+            assertThat(summary.path("problemId").asLong()).isEqualTo(pid);
+            assertThat(summary.path("revision").asInt()).isEqualTo(revision);
+            assertThat(summary.path("reportPath").asString()).isEqualTo("/#/evaluations/"+id);
+            assertThat(summary.path("simulated").asBoolean()).isTrue();
+            assertThat(summary.path("scores").propertyNames())
+                    .containsExactlyInAnyOrder("correctness","boundary","logic","quality");
+            assertThat(summary.path("primaryError").propertyNames()).containsExactlyInAnyOrder("category","subtype");
+            for (String field : List.of("evaluationId","submissionId","status","verdict","scoreValid","totalScore",
+                    "scores","diagnosticValid","judgeMode","llmMode","ruleVersion","promptVersion"))
+                assertThat(summary.get(field)).as(field).isEqualTo(report.get(field));
+            for (String field : List.of("category","subtype"))
+                assertThat(summary.at("/primaryError/"+field)).isEqualTo(report.at("/primaryError/"+field));
+            assertThat(teacher.get(path)).isEqualTo(summary);
+            if (example.path("kind").asString().equals("BOUNDARY")) {
+                new Browser().call(401,"GET",path,null);
+                new Browser().login(false).call(404,"GET",path,null);
+                var repeat = teacher.call(202,"POST","/submissions/"+submitted.path("submissionId").asLong()+"/evaluations",null);
+                long next = repeat.path("evaluationId").asLong();
+                awaitResult(student,next);
+                assertThat(student.get(path)).isEqualTo(summary);
+                assertThat(student.get("/integrations/evaluations/"+next).path("evaluationId").asLong()).isEqualTo(next);
+            }
+        }
     }
 
     @Test
@@ -162,7 +277,13 @@ class ApiTest {
         teacher.call(400,"DELETE",testPath,null);
         assertThat(student.get(path).toString()).doesNotContain("private_reference");
         assertThat(student.get(path+"/samples").size()).isEqualTo(1);
-        var submitted=student.call(202,"POST","/submissions",Map.of("problemId",pid,"sourceCode","int main(){}"));
+        int revision=student.get(path).path("revision").asInt();
+        for (Number value : List.of(0,-1,revision+0.5))
+            student.call(400,"POST","/submissions",Map.of("problemId",pid,"sourceCode","int main(){}","revision",value));
+        student.call(409,"POST","/submissions",Map.of("problemId",pid,"sourceCode","int main(){}","revision",revision-1));
+        assertThat(student.get("/submissions").path("total").asInt()).isZero();
+        assertThat(student.get("/evaluations").path("total").asInt()).isZero();
+        var submitted=student.call(202,"POST","/submissions",Map.of("problemId",pid,"sourceCode","int main(){}","revision",revision));
         var eval=awaitResult(student,submitted.path("evaluationId").asLong());
         assertThat(eval.path("status").asString()).isEqualTo("FAILED");
         assertThat(eval.path("primaryError").isNull()).isTrue();
@@ -177,6 +298,13 @@ class ApiTest {
         assertThat(teacher.get(path+"/evaluations").path("total").asLong()).isEqualTo(1);
         teacher.call(200,"PATCH",path+"/status",Map.of("status","OFFLINE"));
         student.call(404,"GET",path,null);
+        var summary=student.get("/integrations/evaluations/"+submitted.path("evaluationId").asLong());
+        assertThat(summary.path("revision").asInt()).isEqualTo(revision);
+        assertThat(summary.path("status").asString()).isEqualTo("FAILED");
+        assertThat(summary.path("primaryError").isNull()).isTrue();
+        assertThat(summary.path("totalScore").isNull()).isTrue();
+        assertThat(summary.has("failure")).isFalse();
+        for (var score : summary.path("scores")) assertThat(score.isNull()).isTrue();
     }
 
     @Test
@@ -184,7 +312,19 @@ class ApiTest {
         var response = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
                 URI.create("http://127.0.0.1:"+port+"/v3/api-docs")).GET().build(),HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        var paths=json.readTree(response.body()).path("paths");
+        var document=json.readTree(response.body());
+        var paths=document.path("paths");
+        var integration=paths.get("/api/v1/integrations/evaluations/{id}");
+        assertThat(integration).isNotNull();
+        assertThat(integration.path("get").path("responses").toString()).contains("IntegrationResult");
+        var schemas=document.at("/components/schemas");
+        assertThat(schemas.at("/IntegrationResult/properties/scores/$ref").asString()).endsWith("/ScoreBreakdown");
+        assertThat(schemas.at("/IntegrationResult/properties/totalScore/type").toString()).contains("number","null");
+        assertThat(schemas.at("/IntegrationResult/properties/verdict/type").toString()).contains("string","null");
+        assertThat(schemas.at("/ErrorCode/type").toString()).contains("object","null");
+        for (var score : schemas.at("/ScoreBreakdown/properties"))
+            assertThat(score.get("type").toString()).contains("number","null");
+        assertThat(document.at("/components/schemas/SubmissionInput/properties").has("revision")).isTrue();
         assertThat(paths.has("/api/v1/evaluations")).isTrue();
         assertThat(paths.has("/api/v1/problems/{id}/test-cases")).isTrue();
         assertThat(paths.has("/api/v1/auth/logout")).isTrue();

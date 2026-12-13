@@ -1,17 +1,13 @@
 package com.aijudge.evaluation;
 
-import com.aijudge.config.Settings;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.*;
 import com.aijudge.llm.LlmClient.*;
 import java.util.*;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 import tools.jackson.databind.*;
 import tools.jackson.databind.json.JsonMapper;
 import static com.aijudge.evaluation.Diagnosis.check;
 
-@Component
 public class HybridEvaluator {
     public record Call(String model, String request, String response, long elapsedMs, String status) {}
     public record Outcome(Scoring.Scores scores, Review review, List<Diagnosis.Tag> tags, Call call) {}
@@ -20,13 +16,6 @@ public class HybridEvaluator {
     private final LlmClient client;
     private final JsonMapper json;
     private final String model;
-
-    @Autowired
-    public HybridEvaluator(Settings config, Standards standards, Diagnosis diagnosis,
-                           MockLlmClient mock, OpenAiCompatibleClient online, JsonMapper json) {
-        this(standards, diagnosis, config.llmMode()==Settings.LlmMode.MOCK ? mock : online,
-                config.llmMode()==Settings.LlmMode.MOCK ? "mock-v1" : config.model(), json);
-    }
 
     HybridEvaluator(Standards standards, Diagnosis diagnosis, LlmClient client, String model, JsonMapper json) {
         this.standards=standards;

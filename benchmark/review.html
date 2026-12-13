@@ -304,15 +304,20 @@ function select(preferred) {
   render(list.includes(preferred)?preferred:list[0])
 }
 function validate(row) {
-  const primary = row.primaryError, ce = facts[current].compileFailed
-  const failed = facts[current].cases.some(t=>!['AC','NOT_RUN'].includes(t.verdict))
+  const primary = row.primaryError, ce = facts[row.sampleId].compileFailed
+  if (primary.verificationStatus !== 'CONFIRMED') return '主错误必须已确认。'
+  const failed = facts[row.sampleId].cases.some(t=>!['AC','NOT_RUN'].includes(t.verdict))
   if (ce !== (primary.category==='COMPILE_ERROR')) return '主错误必须与编译结果一致。'
   if (!ce && !row.basis) return '请填写评分依据。'
   if (failed && ['NO_ERROR','STYLE_ERROR'].includes(primary.category)) return '请优先标注导致执行失败的问题。'
   if (primary.category==='NO_ERROR' && row.secondaryErrors.some(t=>t.verificationStatus==='CONFIRMED')) return '无错误与已确认错误不能并存。'
+  const firstFailure = tag => facts[row.sampleId].cases.findIndex(c => tag.caseIds.includes(c.caseId))
   const keys = new Set()
   for (const tag of [primary,...row.secondaryErrors]) {
     const {category,subtype,startLine,endLine} = tag
+    if (new Set(tag.caseIds).size !== tag.caseIds.length ||
+        tag.caseIds.some(id => !facts[row.sampleId].cases.some(c => c.caseId === id && !['AC','NOT_RUN'].includes(c.verdict))))
+      return '只能关联不重复的失败用例。'
     if (!tag.reason || !tag.evidence || (!tag.suggestion && category!=='NO_ERROR')) return '请填写判断理由、证据和适用的建议。'
     if (!ce && category==='COMPILE_ERROR') return '本样本编译成功。'
     if (!!startLine!==!!endLine || endLine<startLine) return '请检查起始行和结束行。'
@@ -321,10 +326,16 @@ function validate(row) {
     if (!noCases && !tag.caseIds.length) return '请勾选支持本次诊断的失败用例。'
     const limit = {TIME_LIMIT_EXCEEDED:'TLE',MEMORY_LIMIT_EXCEEDED:'MLE',OUTPUT_LIMIT_EXCEEDED:'OLE'}
     const expected = category==='RUNTIME_ERROR'?'RE':limit[subtype]
-    if (expected && tag.caseIds.some(id=>facts[current].cases.find(t=>t.caseId===id).verdict!==expected))
+    if (expected && tag.caseIds.some(id=>facts[row.sampleId].cases.find(t=>t.caseId===id).verdict!==expected))
       return '该错误只能关联 '+expected+' 用例。'
-    if (tag.caseIds.length > primary.caseIds.length || (tag.caseIds.length === primary.caseIds.length
-        && tag.caseIds[0] < primary.caseIds[0])) return '请按失败用例数量和顺序确定主错误。'
+    if (tag.caseIds.length) {
+      const unknown = category === 'UNKNOWN_ERROR'
+      const primaryUnknown = primary.category === 'UNKNOWN_ERROR'
+      if (!unknown && primaryUnknown) return '请优先选择有执行证据的具体根因。'
+      if (unknown === primaryUnknown && (tag.caseIds.length > primary.caseIds.length ||
+          (tag.caseIds.length === primary.caseIds.length && firstFailure(tag) < firstFailure(primary))))
+        return '请按失败用例数量和执行顺序确定主错误。'
+    }
     const k = [category,subtype,startLine,endLine].join(':')
     if (keys.has(k)) return '存在重复诊断。'
     keys.add(k)
@@ -367,6 +378,10 @@ $('export').onclick = () => {
     alert('请填写标注人代号、确认至少一份样本，并勾选页底的独立审核声明。')
     return
   }
+  for (const row of Object.values(rows)) {
+    const error = validate(row)
+    if (error) return alert('请复核 #'+row.sampleId+' '+error)
+  }
   const content = { datasetSha256,reviewer,independent:true,entries:Object.values(rows) }
   const link = document.createElement('a')
   link.download = db.manifest.version+'-'+reviewer+'-'+content.entries.length+'.json'
@@ -385,6 +400,8 @@ $('file').onchange = async () => {
     for (const row of data.entries) {
       const id = row.sampleId
       if (restored[id] || facts[id]?.sourceSha256!==row.sourceSha256 || !ids.includes(id)) throw Error('无效或重复编号')
+      const error = validate(row)
+      if (error) throw Error('#'+id+' '+error)
       restored[id] = row
     }
     if (!confirm('导入将替换浏览器中的标注和草稿，请确认已经备份。')) return

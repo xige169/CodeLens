@@ -15,13 +15,15 @@ public interface Records {
     record Item(long id, long studentId, long problemId, int revision, String language,
                 LocalDateTime createdAt, long evaluationId, String status, String verdict,
                 String judgeMode, String llmMode, boolean scoreValid, BigDecimal totalScore) {}
-    record Entry(long id, long submissionId, long studentId, long problemId, Long judgeId, String strategy,
+    record Entry(long id, long submissionId, long studentId, long problemId, int revision, Long judgeId, String strategy,
                  String status, String judgeMode, String llmMode, boolean scoreValid, BigDecimal totalScore,
                  boolean diagnosticValid, String ruleVersion, String promptVersion, String failure,
                  LocalDateTime createdAt, LocalDateTime finishedAt, String verdict) {}
     record Judge(long id, long submissionId, String judgeMode, String verdict, String compileLog,
                  String environment, String summary, LocalDateTime createdAt) {}
     record Dimension(String dimension, BigDecimal score, int maximum, String basis) {}
+    @io.swagger.v3.oas.annotations.media.Schema(types={"object","null"})
+    record ErrorCode(String category, String subtype) {}
 
     void submit(Id key, long studentId, long problemId, int revision, String source, String hash, String snapshot);
     void enqueue(Id key, long submissionId, Long judgeId, String judgeMode, String llmMode, String rule, String prompt);
@@ -49,5 +51,6 @@ public interface Records {
     List<Trial> trials(long judgeId);
     List<Dimension> dimensions(long id);
     List<String> errors(long id);
+    ErrorCode primaryError(long id);
     String readFeedback(long id);
 }

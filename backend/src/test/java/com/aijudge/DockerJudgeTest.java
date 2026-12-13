@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DockerJudgeTest {
     final JsonMapper json = JsonMapper.builder().build();
     final DockerJudgeExecutor docker = new DockerJudgeExecutor(new Settings(null,null,false,
-            Settings.JudgeMode.DOCKER,Settings.LlmMode.MOCK,null,null,null,"ai-judge-cpp:1"),json);
+            Settings.JudgeMode.DOCKER,"ai-judge-cpp:1"),json);
 
     @Test
     void actualExecutionsMatchAllFixtures() throws Exception {

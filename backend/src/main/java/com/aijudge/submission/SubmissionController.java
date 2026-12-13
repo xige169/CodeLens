@@ -2,10 +2,12 @@ package com.aijudge.submission;
 
 import com.aijudge.common.Id;
 import com.aijudge.config.Settings;
+import com.aijudge.llm.ModelSettings;
 import com.aijudge.evaluation.Standards;
 import com.aijudge.judge.*;
 import com.aijudge.problem.ProblemMapper;
 import com.aijudge.user.User;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.Map;
@@ -14,6 +16,12 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import tools.jackson.databind.json.JsonMapper;
 import static com.aijudge.common.Errors.*;
 
@@ -23,19 +31,32 @@ import static com.aijudge.common.Errors.*;
 public class SubmissionController {
     private final ProblemMapper problems;
     private final Records db;
+    private final ModelSettings models;
     private final Settings config;
     private final JsonMapper json;
 
-    public SubmissionController(ProblemMapper problems, Records db, Settings config, JsonMapper json) {
+    public SubmissionController(ProblemMapper problems, Records db, Settings config, JsonMapper json, ModelSettings models) {
+        this.models=models;
         this.problems=problems;
         this.db=db;
         this.config=config;
         this.json=json;
     }
 
-    @io.swagger.v3.oas.annotations.media.Schema(name="SubmissionInput")
+    @Schema(name="SubmissionInput")
     public record Input(@Positive long problemId, @NotBlank @Size(max=65536) String sourceCode,
-                        @Pattern(regexp="CPP17") String language) {}
+                        @Pattern(regexp="CPP17") String language,
+                        @Schema(minimum="1", description="省略则使用当前版本。与已发布题目版本不符时返回 409，不创建提交。")
+                        @Positive @JsonDeserialize(using=RevisionDeserializer.class) Integer revision, Boolean allowOnline) {}
+
+    // Jackson otherwise truncates 2.5 to 2, silently accepting a malformed version check.
+    static class RevisionDeserializer extends ValueDeserializer<Integer> {
+        @Override public Integer deserialize(JsonParser parser, DeserializationContext context) {
+            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT))
+                return (Integer) context.handleUnexpectedToken(Integer.class,parser);
+            return parser.getIntValue();
+        }
+    }
 
     @PostMapping
     @PreAuthorize("hasRole('STUDENT')")
@@ -43,6 +64,10 @@ public class SubmissionController {
     public Map<String,Long> submit(@AuthenticationPrincipal User user, @Valid @RequestBody Input input) {
         var p=found(problems.find(input.problemId(),true));
         require(p.status().equals("PUBLISHED"),"题目未发布");
+        if (input.revision()!=null && input.revision()!=p.revision())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"题目版本已变更，请保存源码并重新加载题目");
+        if (models.lockMode()==Settings.LlmMode.ONLINE && !Boolean.TRUE.equals(input.allowOnline()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"在线模型已启用，请核对源码发送提示后重新提交");
         var snapshot=new JudgeExecutor.Snapshot(p,problems.cases(p.id(),null,null));
         Id key=new Id();
         db.submit(key,user.id(),p.id(),p.revision(),input.sourceCode(),Fixtures.hash(input.sourceCode()),
@@ -61,7 +86,7 @@ public class SubmissionController {
 
     private Map<String,Long> enqueue(long submissionId, Long judgeId, String judgeMode) {
         Id key=new Id();
-        db.enqueue(key,submissionId,judgeId,judgeMode,config.llmMode().name(),Standards.VERSION,Standards.PROMPT);
+        db.enqueue(key,submissionId,judgeId,judgeMode,models.lockMode().name(),Standards.VERSION,Standards.PROMPT);
         return Map.of("submissionId",submissionId,"evaluationId",key.id);
     }
 }

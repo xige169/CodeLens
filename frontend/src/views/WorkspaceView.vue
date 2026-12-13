@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Clock3, Cpu, FileCode2, History, Send } from '@lucide/vue'
-import { message, request, useLoad } from '../api'
+import { ArrowLeft, Clock3, Cpu, FileCode2, History, RefreshCw, Send } from '@lucide/vue'
+import { ApiError, message, request, useLoad } from '../api'
 import { difficulties, kindName } from '../format'
 import type { Options, Problem, Submission, TestCase, Ticket } from '../types'
 import CodeEditor from '../components/CodeEditor.vue'
@@ -16,19 +16,29 @@ const code = ref(template)
 const saved = ref(template)
 const busy = ref(false)
 const failure = ref('')
-const { data, error, retry } = useLoad(async signal => {
-  const from = String(route.query.from ?? '')
-  const [problem, samples, options, previous] = await Promise.all([
+const stale = ref(false)
+const exampleNames: Record<string,string> = { LOGIC: '逻辑', BOUNDARY: '边界', CE: '编译' }
+
+async function loadProblem(signal?: AbortSignal) {
+  const [problem, samples, options] = await Promise.all([
     request<Problem>(path, 'GET', undefined, signal),
     request<TestCase[]>(path + '/samples', 'GET', undefined, signal),
     request<Options>(path + '/submission-options', 'GET', undefined, signal),
+  ])
+  return { problem, samples, options }
+}
+
+const { data, error, retry } = useLoad(async signal => {
+  const from = String(route.query.from ?? '')
+  const [current, previous] = await Promise.all([
+    loadProblem(signal),
     /^\d+$/.test(from) ? request<Submission>('/submissions/' + from, 'GET', undefined, signal) : null,
   ])
   if (previous) {
-    if (previous.problem.id !== problem.id) throw new Error('该提交不属于当前题目')
+    if (previous.problem.id !== current.problem.id) throw new Error('该提交不属于当前题目')
     saved.value = code.value = previous.sourceCode
   }
-  return { problem, samples, options, previous }
+  return { ...current, previous }
 })
 
 onBeforeRouteLeave(() => code.value === saved.value || confirm('离开后未提交的代码会丢失，确定离开？'))
@@ -38,19 +48,36 @@ function replaceCode(text: string) {
   code.value = text
 }
 
-async function submit() {
+async function refreshProblem() {
   if (!data.value || busy.value) return
+  busy.value = true
+  try {
+    data.value = { ...await loadProblem(), previous: data.value.previous }
+    stale.value = false
+    failure.value = ''
+    window.scrollTo(0, 0)
+  } catch (e) {
+    failure.value = '题面更新失败，已保留当前代码。' + message(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function submit() {
+  if (!data.value || busy.value || stale.value) return
   busy.value = true
   failure.value = ''
   const sourceCode = code.value
+  const { id, revision } = data.value.problem
   try {
     const result = await request<Ticket>('/submissions', 'POST', {
-      problemId: data.value.problem.id, sourceCode, language: 'CPP17',
+      problemId: id, revision, sourceCode, language: 'CPP17', allowOnline: data.value.options.llmMode === 'ONLINE',
     })
     saved.value = sourceCode
     await router.push('/evaluations/' + result.evaluationId)
   } catch (e) {
-    failure.value = message(e)
+    stale.value = e instanceof ApiError && e.status === 409
+    failure.value = stale.value ? (message(e).includes('在线模型') ? '在线模型已启用，本次未提交。更新题面并核对源码发送提示后再提交。' : '题目版本已更新，本次未提交。更新题面会保留当前代码，请核对后再提交。') : message(e)
   } finally {
     busy.value = false
   }
@@ -92,18 +119,21 @@ async function submit() {
       <section class="panel pad stack">
         <div class="between">
           <h2 class="row"><FileCode2 />main.cpp</h2>
-          <div class="row"><span class="badge">C++17</span><button class="link" @click="replaceCode(template)">重置</button></div>
+          <div class="row"><span v-if="data.options.judgeMode === 'DOCKER'" class="badge good">Docker 真实判题</span>
+            <span v-else class="badge warn">模拟判题</span>
+            <span class="badge">C++17</span><button class="link" @click="replaceCode(template)">重置</button></div>
         </div>
         <p v-if="data.previous" class="muted">
           已载入提交 #{{ data.previous.id }} 的源码。再次提交会创建新记录。
           <strong v-if="data.previous.problem.revision !== data.problem.revision">题目已更新，请核对当前题面。</strong>
         </p>
         <div v-if="data.options.judgeMode === 'MOCK'" class="notice">
-          <p v-if="data.options.examples.length">模拟判题只识别预置源码。载入示例后直接提交，修改字符或换行会导致匹配失败。</p>
+          <p v-if="data.options.examples.length">模拟判题只识别预置源码。请载入一份示例，保留原文和换行，再点击「提交评测」。</p>
           <p v-else>当前题目版本没有模拟数据。需要教师启用 Docker 判题后才能评测。</p>
-          <div class="row">
-            <button v-for="ex in data.options.examples" :key="ex.kind" class="link" @click="replaceCode(ex.sourceCode)">
-              载入{{ ex.kind === 'BOUNDARY' ? '边界' : '逻辑' }}错误示例
+          <div class="row examples">
+            <button v-for="ex in data.options.examples" :key="ex.kind" :disabled="busy || stale || code === ex.sourceCode"
+              @click="replaceCode(ex.sourceCode)">
+              {{ code === ex.sourceCode ? '已载入' : '载入' }}{{ exampleNames[ex.kind] ?? ex.kind }}错误示例
             </button>
           </div>
         </div>
@@ -113,7 +143,10 @@ async function submit() {
         <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
         <div class="between">
           <span class="muted" :class="{ danger: code.length > 65536 }">{{ code.length }} / 65536 字符</span>
-          <button class="primary" :disabled="busy || !code.trim() || code.length > 65536 || (data.options.judgeMode === 'MOCK' && !data.options.examples.length)" @click="submit">
+          <button v-if="stale" class="primary" :disabled="busy" @click="refreshProblem">
+            <RefreshCw />{{ busy ? '正在更新…' : '更新题面' }}
+          </button>
+          <button v-else class="primary" :disabled="busy || !code.trim() || code.length > 65536 || (data.options.judgeMode === 'MOCK' && !data.options.examples.length)" @click="submit">
             <Send />{{ busy ? '正在提交…' : '提交评测' }}
           </button>
         </div>
@@ -125,6 +158,8 @@ async function submit() {
 <style scoped>
 .workspace { grid-template-columns:minmax(0,4fr) minmax(0,6fr); align-items:start }
 h3 + p,pre,.notice .row:not(:empty) { margin-top:8px }
+.examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#c9d6fa }
+.examples button:disabled { background:transparent; color:#3b5389; opacity:1 }
 .sample { color:#435475; font-size:13px }
 .sample .fields { margin-top:12px }
 @media(max-width:900px) { .workspace { grid-template-columns:minmax(0,1fr) } }

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { dimensions } from '../format'
 import type { Dimension, Report, Standards } from '../types'
 
-const props = defineProps<{ report: Report, rows: Dimension[], rules: Standards }>()
+const props = defineProps<{ report: Report, rows: Dimension[], rules: Standards | null }>()
 const score = computed(() => props.report.scoreValid ? props.report.totalScore : null)
 const items = computed(() => Object.entries(dimensions).flatMap(([name, title]) => {
   const row = props.rows.find(d => d.dimension === name)
@@ -20,7 +20,7 @@ function basis(row: Dimension) {
   try {
     const marks: Record<string,{points: number, basis:string}> = JSON.parse(row.basis)
     return Object.entries(marks).map(([key, mark]) => {
-      const metric = props.rules.metrics[key]
+      const metric = props.rules?.metrics[key]
       return [metric?.title || key, mark.points + (metric ? '/' + metric.max : ''), mark.basis].join(' · ')
     })
   } catch {

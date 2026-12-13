@@ -26,13 +26,43 @@ public class Standards {
     public Standards(JsonMapper json) throws IOException {
         categories = json.readValue(new ClassPathResource("prompts/categories.json").getContentAsByteArray(),
                 new TypeReference<Map<String,Category>>() {});
+        var current = new HashMap<>(rubric());
+        current.put("categories",categories);
+        editions.put(VERSION,json.convertValue(current,Edition.class));
+        var resolver = new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
+        for (var file : resolver.getResources("classpath*:standards/*.json")) {
+            var archive = json.readValue(file.getContentAsByteArray(),Edition.class);
+            if (editions.putIfAbsent(archive.version(),archive)!=null)
+                throw new IOException("重复规则版本 " + archive.version());
+        }
         prompt = new ClassPathResource("prompts/review.txt").getContentAsString(StandardCharsets.UTF_8);
     }
 
+    public record Edition(String version, Map<String,Metric> metrics, Map<String,Integer> weights,
+                          String correctness, String boundary, String compileFailure,
+                          Map<String,Category> categories) {}
+
+    private final Map<String,Edition> editions = new HashMap<>();
+
     @GetMapping("/error-categories")
+    public Map<String,Object> categories(@RequestParam(required=false) String version) {
+        var rules = com.aijudge.common.Errors.found(edition(version));
+        return Map.of("version", rules.version(), "categories", rules.categories());
+    }
+
+    Edition edition(String version) {
+        return editions.get(version == null ? VERSION : version);
+    }
+
     public Map<String,Object> categories() { return Map.of("version",VERSION,"categories",categories); }
 
     @GetMapping("/evaluation-standards")
+    public Map<String,Object> rubric(@RequestParam(required=false) String version) {
+        var rules = com.aijudge.common.Errors.found(edition(version));
+        return Map.of("version",rules.version(),"metrics",rules.metrics(),"weights",rules.weights(),
+                "correctness",rules.correctness(),"boundary",rules.boundary(),"compileFailure",rules.compileFailure());
+    }
+
     public Map<String,Object> rubric() {
         return Map.of("version",VERSION, "metrics",METRICS,
                 "weights",Map.of("correctness",50,"boundary",20,"logic",20,"quality",10),

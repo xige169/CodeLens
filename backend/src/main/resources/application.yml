@@ -25,8 +25,4 @@ app:
   teacher-password: ${TEACHER_PASSWORD:}
   seed: ${SEED_DEMO:true}
   judge-mode: ${JUDGE_MODE:MOCK}
-  llm-mode: ${LLM_MODE:MOCK}
-  model: ${LLM_MODEL:}
-  base-url: ${LLM_BASE_URL:}
-  api-key: ${LLM_API_KEY:}
   image: ${JUDGE_IMAGE:ai-judge-cpp:1}

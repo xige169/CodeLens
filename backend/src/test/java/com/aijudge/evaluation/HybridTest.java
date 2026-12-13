@@ -40,6 +40,8 @@ class HybridTest {
         var run = new Result("WA","","mock",new Scoring.Summary(0,1,0,2),List.of(
                 new Trial(9,"WA","",0L,0L),new Trial(2,"WA","",0L,0L),new Trial(4,"WA","",0L,0L)));
         var first = new Issue("LOGIC_ERROR","LOOP_ERROR",1,1,code,List.of(9L),"循环","检查次数",0.8);
+        assertThat(engine.classify(code,run,List.of(first))).extracting(Diagnosis.Tag::category)
+                .containsExactly("LOGIC_ERROR","UNKNOWN_ERROR");
         var many = new Issue("BOUNDARY_ERROR","OFF_BY_ONE",1,1,code,List.of(2L,4L),"下标","检查上下界",0.9);
         var style = new Issue("STYLE_ERROR","NAMING_ISSUE",1,1,code,List.of(),"命名","改名",0.7);
         var tags = engine.classify(code,run,List.of(style,first,many));

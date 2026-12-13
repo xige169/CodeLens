@@ -2,6 +2,7 @@ package com.aijudge.evaluation;
 
 import com.aijudge.common.Id;
 import com.aijudge.config.Settings;
+import com.aijudge.llm.ModelSettings;
 import com.aijudge.judge.*;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.LlmClient.Mark;
@@ -21,18 +22,25 @@ public class EvaluationWorker {
     private final Records db;
     private final JsonMapper json;
     private final JudgeExecutor judge;
-    private final HybridEvaluator evaluator;
+    private final Standards standards;
+    private final Diagnosis diagnosis;
+    private final com.aijudge.llm.MockLlmClient mockModel;
     private final TransactionTemplate tx;
+    private final ModelSettings models;
     private final Settings settings;
     private volatile boolean ready;
 
     public EvaluationWorker(Records db, JsonMapper json, DockerJudgeExecutor docker, MockJudgeExecutor mock,
-                            Settings settings, HybridEvaluator evaluator, TransactionTemplate tx) {
+                            Settings settings, ModelSettings models, Standards standards, Diagnosis diagnosis,
+                            com.aijudge.llm.MockLlmClient mockModel, TransactionTemplate tx) {
         this.db=db;
         this.json=json;
         this.judge=settings.judgeMode()==Settings.JudgeMode.MOCK ? mock : docker;
         this.settings=settings;
-        this.evaluator=evaluator;
+        this.models=models;
+        this.standards=standards;
+        this.diagnosis=diagnosis;
+        this.mockModel=mockModel;
         this.tx=tx;
     }
 
@@ -51,7 +59,8 @@ public class EvaluationWorker {
             var e=db.entry(id);
             var submission=db.submission(e.submissionId());
             var snapshot=json.readValue(submission.snapshot(),Snapshot.class);
-            if (!e.llmMode().equals(settings.llmMode().name()) ||
+            var model=models.view();
+            if (!e.llmMode().equals(model.mode().name()) ||
                     e.judgeId()==null && !e.judgeMode().equals(settings.judgeMode().name()) ||
                     !e.ruleVersion().equals(Standards.VERSION) || !e.promptVersion().equals(Standards.PROMPT)) {
                 db.finish(id,"FAILED",null,false,"任务配置已变更，请重新提交");
@@ -75,6 +84,9 @@ public class EvaluationWorker {
                 db.finish(id,"FAILED",null,false,result.compileLog());
                 return;
             }
+            boolean online=model.mode()==Settings.LlmMode.ONLINE;
+            var evaluator=new HybridEvaluator(standards,diagnosis,online ? request -> models.client(null).complete(request) : mockModel,
+                    online ? model.model() : "mock-v1",json);
             var out=evaluator.evaluate(snapshot,submission.sourceCode(),result);
             tx.executeWithoutResult(t -> save(id,result,out));
         } catch (RuntimeException ex) {

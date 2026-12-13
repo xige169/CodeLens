@@ -1,6 +1,5 @@
 package com.aijudge.evaluation;
 
-import com.aijudge.config.Settings;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.*;
 import com.aijudge.llm.LlmClient.*;
@@ -35,9 +34,8 @@ class ModelTest {
             try (var out=x.getResponseBody()) { out.write(response); }
         });
         server.start();
-        var config=new Settings(null,null,false,Settings.JudgeMode.DOCKER,Settings.LlmMode.ONLINE,"test-model",
-                "http://127.0.0.1:"+server.getAddress().getPort()+"/v1","local-key","test");
-        var evaluator=new HybridEvaluator(config,standards,new Diagnosis(standards),null,new OpenAiCompatibleClient(config),json);
+        var online=new OpenAiCompatibleClient("http://127.0.0.1:"+server.getAddress().getPort()+"/v1","local-key");
+        var evaluator=new HybridEvaluator(standards,new Diagnosis(standards),online,"test-model",json);
         var feedback=new Feedback("secret-reference",List.of("secret-reference"),List.of("secret-reference"));
         var marks=new HashMap<String,Mark>();
         Standards.METRICS.forEach((k,v) -> marks.put(k,new Mark(v.max(),"secret-reference")));
@@ -51,7 +49,7 @@ class ModelTest {
             assertThat(request.get()).contains("secret-reference").doesNotContain("secret-input","secret-output","secret-actual","local-key");
             assertThat(result.scores().total()).isEqualByComparingTo("50");
             var student=new User(1,"test",null,"STUDENT",true);
-            var entry=new Entry(1,1,1,1,1L,"RULE_LLM","COMPLETED","DOCKER","ONLINE",true,
+            var entry=new Entry(1,1,1,1,1,1L,"RULE_LLM","COMPLETED","DOCKER","ONLINE",true,
                     result.scores().total(),true,"1","1",null,null,null,"AC");
             var report=new StudentReport(standards,json);
             var tags=report.tags(student,entry,result.tags());

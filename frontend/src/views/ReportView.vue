@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, CircleCheck, History, RefreshCw } from '@lucide/vue'
-import { message, request, teacher, useLoad } from '../api'
+import { ArrowLeft, CircleCheck, Download, History, RefreshCw } from '@lucide/vue'
+import { ApiError, message, request, teacher, useLoad } from '../api'
 import { dateTime, simulated, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
 import LoadState from '../components/LoadState.vue'
@@ -15,6 +15,9 @@ const router = useRouter()
 const path = '/evaluations/' + useRoute().params.id
 const phase = ref('')
 const busy = ref(false)
+const exporting = ref(false)
+const download = new AbortController()
+onBeforeUnmount(() => download.abort())
 const failure = ref('')
 const tab = ref('feedback')
 const { data, error, retry } = useLoad(async signal => {
@@ -27,12 +30,21 @@ const { data, error, retry } = useLoad(async signal => {
   }
   signal.throwIfAborted()
   const report = await get<Report>(path)
+  async function versioned<T extends { version: string }>(url: string) {
+    try {
+      const result = await get<T>(url + '?version=' + encodeURIComponent(report.ruleVersion))
+      return result.version === report.ruleVersion ? result : null
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
+    }
+  }
   const [submission, judge, dimensions, rules, dictionary] = await Promise.all([
     get<Submission>('/submissions/' + report.submissionId),
     report.judgeId ? get<Judge>('/judge-results/' + report.judgeId) : null,
     get<Dimension[]>(path + '/dimensions'),
-    get<Standards>('/evaluation-standards'),
-    get<Dictionary>('/error-categories'),
+    versioned<Standards>('/evaluation-standards'),
+    versioned<Dictionary>('/error-categories'),
   ])
   return { report, submission, judge, dimensions, rules, dictionary }
 })
@@ -43,6 +55,28 @@ const tags = computed(() => {
   return r.primaryError ? [r.primaryError, ...r.secondaryErrors] : r.secondaryErrors
 })
 const sources: Record<string, string> = { RULE:'规则', HYBRID:'规则与模型', LLM:'模型' }
+
+async function exportSummary() {
+  if (!report.value || exporting.value) return
+  exporting.value = true
+  failure.value = ''
+  const id = report.value.evaluationId
+  try {
+    // 教师的完整报告含私有数据。两种角色都只下载集成接口提供的摘要。
+    const summary = await request('/integrations/evaluations/' + id, 'GET', undefined, download.signal)
+    download.signal.throwIfAborted()
+    const blob = new Blob([JSON.stringify(summary, null, 2)], { type: 'application/json' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `codelens-evaluation-${id}.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch (e) {
+    failure.value = '导出失败。' + message(e)
+  } finally {
+    exporting.value = false
+  }
+}
 
 async function repeat() {
   if (!report.value || busy.value || !confirm('将复用原判题证据创建新评测，在线模型可能产生费用。确定复评？')) return
@@ -79,11 +113,22 @@ async function repeat() {
           </div>
           <p class="muted">评测 #{{ report.evaluationId }} · 提交 #{{ report.submissionId }} · 学生 #{{ data.submission.studentId }} · {{ dateTime(report.createdAt) }}</p>
         </div>
-        <button v-if="teacher && report.judgeId && report.verdict !== 'SYSTEM_ERROR'" class="primary" :disabled="busy" @click="repeat"><RefreshCw />发起复评</button>
-        <RouterLink v-if="!teacher" class="button" :to="{path:'/problems/'+data.submission.problem.id,query:{from:report.submissionId}}">继续修改</RouterLink>
+        <div class="row">
+          <button :disabled="busy || exporting" @click="exportSummary" title="下载本轮评测的 JSON 摘要，不含源码、用例或参考答案">
+            <Download />{{ exporting ? '正在导出…' : '导出评测摘要' }}
+          </button>
+          <button v-if="teacher && report.judgeId && report.verdict !== 'SYSTEM_ERROR'" class="primary" :disabled="busy || exporting" @click="repeat"><RefreshCw />发起复评</button>
+          <RouterLink v-if="!teacher" class="button" :to="{path:'/problems/'+data.submission.problem.id,query:{from:report.submissionId}}">继续修改</RouterLink>
+        </div>
       </div>
+      <p v-if="!data.rules || !data.dictionary" class="notice">规则 {{ report.ruleVersion }} 资料不完整，缺失的名称以原始编码显示。已保存的成绩不变。</p>
       <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
-      <p v-if="report.status === 'FAILED'" class="alert" role="alert">系统未完成评测，未计入学生错误。{{ report.failure }}</p>
+      <p v-if="report.status === 'FAILED'" class="alert" role="alert">
+        系统未完成评测，未计入学生错误。{{ report.failure }}
+        <template v-if="report.judgeMode === 'MOCK' && report.verdict === 'SYSTEM_ERROR'">
+          本轮使用模拟判题，未编译源码。{{ teacher ? '请在启用 Docker 判题后让学生重新提交。' : '点击「继续修改」可恢复源码，确认编辑器显示「Docker 真实判题」后重新提交。' }}
+        </template>
+      </p>
       <p v-else-if="report.status === 'PARTIAL'" class="notice">{{ report.failure }}。本轮无有效总分。</p>
       <p v-if="report.verdict === 'CE'" class="notice">编译失败，未执行测试，不计数值成绩。请根据编译信息和诊断修改代码。</p>
       <ScorePanel v-if="data.dimensions.length" :report="report" :rows="data.dimensions" :rules="data.rules" />
@@ -103,7 +148,7 @@ async function repeat() {
                 <template v-if="tag.category === 'NO_ERROR'"><CircleCheck color="var(--green)" /><h3>未发现明确问题</h3></template>
                 <template v-else>
                   <span class="badge" :class="tag.verificationStatus === 'POTENTIAL' ? 'warn' : 'bad'">{{ tag.verificationStatus === 'POTENTIAL' ? '潜在问题' : tag === report.primaryError ? '主错误' : '附加错误' }}</span>
-                  <h3>{{ data.dictionary.categories[tag.category]?.name || tag.category }} · {{ data.dictionary.categories[tag.category]?.subtypes[tag.subtype] || tag.subtype }}</h3>
+                  <h3>{{ data.dictionary?.categories[tag.category]?.name || tag.category }} · {{ data.dictionary?.categories[tag.category]?.subtypes[tag.subtype] || tag.subtype }}</h3>
                 </template>
                 <span v-if="tag.location" class="badge blue">第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行</span>
               </div>

@@ -24,15 +24,17 @@ public class StudentReport {
 
     public List<Tag> tags(User user, Entry e, List<Tag> tags) {
         if (!restricted(user,e)) return tags;
+        var rules = standards.edition(e.ruleVersion());
         return tags.stream().map(t -> {
-            String reason=standards.categories.get(t.category()).subtypes().get(t.subtype());
+            var group = rules == null ? null : rules.categories().get(t.category());
+            String reason = group == null ? t.subtype() : group.subtypes().getOrDefault(t.subtype(),t.subtype());
             String location=t.location()==null?"":"第 "+t.location().startLine()+" 行附近：";
             var evidence=new ArrayList<String>();
             if (t.location()!=null) evidence.add(t.evidence().getFirst());
             if (!t.caseIds().isEmpty()) evidence.add("关联失败用例 "+t.caseIds());
             if (t.category().equals("COMPILE_ERROR")) evidence.add("编译器报告错误，请查看编译日志。");
             return new Tag(t.category(),t.subtype(),t.isPrimary(),t.source(),t.location(),location+reason,
-                    suggestion(t),evidence,t.caseIds(),t.confidence(),t.verificationStatus());
+                    group == null ? "请结合原始诊断编码复核。" : suggestion(t),evidence,t.caseIds(),t.confidence(),t.verificationStatus());
         }).toList();
     }
 
@@ -40,7 +42,7 @@ public class StudentReport {
         if (!restricted(user,e)) return dims;
         return dims.stream().map(d -> switch (d.dimension()) {
             case "logic","quality" -> new Dimension(d.dimension(),d.score(),d.maximum(),
-                    d.score()==null?"未评分":breakdown(d));
+                    d.score()==null?"未评分":breakdown(d,standards.edition(e.ruleVersion())));
             default -> d;
         }).toList();
     }
@@ -50,11 +52,15 @@ public class StudentReport {
         return new Feedback(tags.getFirst().reason(),List.of(),tags.stream().map(Tag::suggestion).distinct().toList());
     }
 
-    private String breakdown(Dimension dimension) {
+    private String breakdown(Dimension dimension, Standards.Edition rules) {
         var scores=json.readTree(dimension.basis());
         var parts=new ArrayList<String>();
         for (String key : scores.propertyNames()) {
-            var metric=Standards.METRICS.get(key);
+            var metric=rules == null ? null : rules.metrics().get(key);
+            if (metric == null) {
+                parts.add(key+" "+scores.path(key).path("points").asInt());
+                continue;
+            }
             parts.add(metric.title()+" "+scores.path(key).path("points").asInt()+"/"+metric.max());
         }
         return String.join("，",parts);

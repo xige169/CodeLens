@@ -122,3 +122,10 @@ details > div { padding:0 16px 16px }
   nav { font-size:13px }
   .wrap { width:93% }
 }
+@media (min-width:961px) and (max-width:1120px) {
+  .bar { gap:14px }
+  nav { gap:14px }
+}
+@media (max-width:370px) {
+  nav { overflow-x:auto; gap:14px }
+}

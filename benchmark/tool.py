@@ -164,7 +164,7 @@ def validate_entry(data, entry):
     if failed:
         def impact(tag):
             order = [i for i, n in enumerate(failed) if n in tag["caseIds"]]
-            return (-len(order), min(order, default=len(failed)))
+            return (not order, tag["category"] == "UNKNOWN_ERROR", -len(order), min(order, default=len(failed)))
         require(impact(tags[0]) == min(map(impact, tags)), "主错误须按失败用例数量和顺序确定")
 
 

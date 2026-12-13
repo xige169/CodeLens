@@ -130,3 +130,13 @@ CREATE TABLE IF NOT EXISTS llm_call_log (
   status VARCHAR(32) NOT NULL,
   FOREIGN KEY (evaluation_id) REFERENCES evaluation(id)
 );
+
+CREATE TABLE IF NOT EXISTS model_settings (
+  id TINYINT PRIMARY KEY,
+  revision BIGINT NOT NULL DEFAULT 0,
+  mode VARCHAR(10) NOT NULL DEFAULT 'MOCK',
+  base_url VARCHAR(512) NOT NULL DEFAULT '',
+  model_name VARCHAR(180) NOT NULL DEFAULT '',
+  encrypted_key VARBINARY(8192)
+);
+INSERT IGNORE INTO model_settings (id) VALUES (1);

@@ -2,6 +2,7 @@ package com.aijudge.problem;
 
 import com.aijudge.common.*;
 import com.aijudge.config.Settings;
+import com.aijudge.llm.ModelSettings;
 import com.aijudge.judge.Fixtures;
 import com.aijudge.testcase.TestCase;
 import com.aijudge.user.User;
@@ -20,8 +21,10 @@ import static com.aijudge.common.Errors.*;
 public class ProblemController {
     private final ProblemMapper db;
     private final Fixtures fixtures;
+    private final ModelSettings models;
     private final Settings settings;
-    public ProblemController(ProblemMapper db, Fixtures fixtures, Settings settings) {
+    public ProblemController(ProblemMapper db, Fixtures fixtures, Settings settings, ModelSettings models) {
+        this.models=models;
         this.db = db;
         this.fixtures = fixtures;
         this.settings = settings;
@@ -45,14 +48,16 @@ public class ProblemController {
     public SubmissionOptions options(@PathVariable long id) {
         var p = found(db.find(id,false));
         found(p.status().equals("PUBLISHED") ? p : null);
+        var mode=models.view().mode();
         List<DemoSource> examples = List.of();
         if (settings.judgeMode()==Settings.JudgeMode.MOCK) {
             examples = fixtures.examples(p)
-                    .filter(e -> e.kind().equals("BOUNDARY") || e.kind().equals("LOGIC"))
+                    .filter(e -> e.kind().equals("BOUNDARY") || e.kind().equals("LOGIC")
+                            || (mode==Settings.LlmMode.MOCK && e.kind().equals("CE")))
                     .filter(e -> !e.source().equals(p.referenceCode()))
                     .map(e -> new DemoSource(e.kind(),e.source())).toList();
         }
-        return new SubmissionOptions(settings.judgeMode(),settings.llmMode(),examples);
+        return new SubmissionOptions(settings.judgeMode(),mode,examples);
     }
 
     @GetMapping("/{id}")

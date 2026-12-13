@@ -7,7 +7,10 @@ import com.aijudge.judge.JudgeExecutor.Snapshot;
 import com.aijudge.llm.LlmClient.Feedback;
 import com.aijudge.submission.Records.*;
 import com.aijudge.user.User;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import java.math.BigDecimal;
 import java.util.*;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -128,6 +131,36 @@ public class HistoryController {
     @GetMapping("/evaluations/{id}/status")
     public Entry status(@AuthenticationPrincipal User user, @PathVariable long id) { return entry(user,id); }
 
+    public record ScoreBreakdown(@Schema(types={"number","null"}) BigDecimal correctness,
+                                 @Schema(types={"number","null"}) BigDecimal boundary,
+                                 @Schema(types={"number","null"}) BigDecimal logic,
+                                 @Schema(types={"number","null"}) BigDecimal quality) {}
+    public record IntegrationResult(String schemaVersion, long evaluationId, long submissionId, long problemId,
+                                    int revision, String status, @Schema(types={"string","null"}) String verdict,
+                                    boolean scoreValid, @Schema(types={"number","null"}) BigDecimal totalScore,
+                                    ScoreBreakdown scores, boolean diagnosticValid, ErrorCode primaryError,
+                                    String judgeMode, String llmMode, boolean simulated, String ruleVersion,
+                                    String promptVersion, String reportPath) {}
+
+    private ScoreBreakdown scores(long id) {
+        var values=new HashMap<String,BigDecimal>();
+        for (var d : db.dimensions(id)) values.put(d.dimension(),d.score());
+        return new ScoreBreakdown(values.get("correctness"),values.get("boundary"),values.get("logic"),values.get("quality"));
+    }
+
+    @Operation(summary="按评测编号轮询集成结果", description="仅学生本人或教师可读。返回提交时的题目版本、成绩和主错误编码。")
+    @GetMapping("/integrations/evaluations/{id}")
+    public IntegrationResult integration(@AuthenticationPrincipal User user, @PathVariable long id) {
+        var e=entry(user,id);
+        // The worker commits all dimensions and diagnoses together with the final status.
+        boolean ready="COMPLETED".equals(e.status()) || "PARTIAL".equals(e.status());
+        boolean simulated="MOCK".equals(e.judgeMode()) || "MOCK".equals(e.llmMode());
+        return new IntegrationResult("1.0",id,e.submissionId(),e.problemId(),e.revision(),e.status(),e.verdict(),
+                e.scoreValid(),e.totalScore(),ready ? scores(id) : new ScoreBreakdown(null,null,null,null),
+                e.diagnosticValid(),ready ? db.primaryError(id) : null,e.judgeMode(),e.llmMode(),simulated,
+                e.ruleVersion(),e.promptVersion(),"/#/evaluations/"+id);
+    }
+
     @GetMapping("/evaluations/{id}/dimensions")
     public List<Dimension> dimensions(@AuthenticationPrincipal User user, @PathVariable long id) {
         return report.dimensions(user,entry(user,id),db.dimensions(id));
@@ -169,10 +202,7 @@ public class HistoryController {
         data.put("scoreValid",e.scoreValid());
         data.put("diagnosticValid",e.diagnosticValid());
         data.put("totalScore",e.totalScore());
-        var scores=new LinkedHashMap<String,Object>();
-        for (String name : List.of("correctness","boundary","logic","quality")) scores.put(name,null);
-        for (var d : db.dimensions(id)) scores.put(d.dimension(),d.score());
-        data.put("scores",scores);
+        data.put("scores",scores(id));
         if (e.judgeId()!=null) {
             var j=db.judge(e.judgeId());
             data.put("testSummary",json.readTree(j.summary()));

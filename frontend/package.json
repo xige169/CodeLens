@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "db": "node scripts/mysql.mjs",
     "test:e2e": "playwright test",
-    "demo": "npm run build && node scripts/demo.mjs"
+    "demo": "npm run build && node scripts/demo.mjs",
+    "demo:isolated": "npm run demo -- --isolated"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

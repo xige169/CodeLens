@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler } from '@lucide/vue'
+import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler, Plug } from '@lucide/vue'
 import { logout, message, restore, teacher, user } from './api'
 import LoginView from './views/LoginView.vue'
 
@@ -46,6 +46,7 @@ async function signOut() {
             <component :is="link.icon" :size="17" />
             {{ teacher && link.admin ? link.admin : link.title }}
           </RouterLink>
+          <RouterLink v-if="teacher" to="/model-settings" active-class="active"><Plug :size="17" />模型接入</RouterLink>
         </nav>
         <div class="account">
           <div class="avatar">{{ Array.from(user.username)[0].toUpperCase() }}</div>

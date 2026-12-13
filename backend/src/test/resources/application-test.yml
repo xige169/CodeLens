@@ -7,7 +7,4 @@ app:
   teacher-password: teacher-test-pw
   seed: true
   judge-mode: MOCK
-  llm-mode: MOCK
-  api-key: ""
-  base-url: ""
-  model: ""
+  model-key-file: target/test-model.key

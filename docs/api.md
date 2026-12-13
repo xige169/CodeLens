@@ -27,7 +27,7 @@
 
 题库列表支持 `title`（最长 200 字符，按字面子串查找）和 `status=DRAFT|PUBLISHED|OFFLINE`，筛选后分页。学生的查询范围始终限定为已发布题目。
 
-`submission-options` 返回 `judgeMode`、`llmMode` 和 `examples`。只有模拟判题且预置题版本匹配时才提供错误示例，每项仅含 `kind`（LOGIC 或 BOUNDARY）和 `sourceCode`。该接口不返回参考解、用例、运行输出或诊断。未发布题目返回 404。真实判题和无匹配版本时示例数组为空。
+`submission-options` 返回 `judgeMode`、`llmMode` 和 `examples`。只有模拟判题且预置题版本匹配时才提供错误示例，每项仅含 `kind`（LOGIC、BOUNDARY，双 Mock 另提供 CE）和 `sourceCode`。该接口不返回参考解、用例、运行输出或诊断。未发布题目返回 404。真实判题和无匹配版本时示例数组为空。
 
 题目输入示例
 
@@ -56,7 +56,9 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 
 ## 提交、评测与历史
 
-`POST /submissions` 限学生。输入 `{"problemId":1,"language":"CPP17","sourceCode":"int main(){}"}`，源码最长 65,536 个字符。该例用于说明请求格式。默认 Mock 运行完整示例请使用 [Smoke.ps1](../scripts/Smoke.ps1)。
+`POST /submissions` 限学生。输入 `{"problemId":1,"revision":2,"language":"CPP17","sourceCode":"int main(){}"}`，源码最长 65,536 个字符。该例用于说明请求格式。默认 Mock 运行完整示例请使用 [Smoke.ps1](../scripts/Smoke.ps1)。
+
+使用题目详情返回的正整数 `revision`。旧客户端可省略，使用受理时的当前版本。版本不符返回 409，不创建提交或评测。保留源码，重新核对题面后再由学生提交。
 
 返回 HTTP 202，包含 `submissionId`、`evaluationId`。使用后者轮询 `GET /evaluations/{id}/status`，进入终态后读取完整结果。单机后台任务按编号领取 MySQL 中排队的工作。按 PENDING、COMPILING、RUNNING、EVALUATING 推进，编译失败跳过运行，复评复用执行证据。服务重启后接续未领取的任务，将中断的活动任务标为 FAILED。部署时只运行一个应用实例。
 
@@ -73,7 +75,7 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 | GET | `/evaluations/{id}/dimensions` | 分项得分与依据 |
 | GET | `/evaluations/{id}/errors` | 主次错误、定位及诊断证据 |
 | GET | `/evaluations/{id}/feedback` | 教学反馈，缺失时响应体为空 |
-| GET | `/evaluation-standards`、`/error-categories` | 当前规则、二级指标和分类字典 |
+| GET | `/evaluation-standards`、`/error-categories` | 可选 `?version=1.0`，省略使用当前版本，未知版本返回 404 |
 
 复评不覆盖原结果。会使用当前配置的模型，可能产生调用费用。判题环境故障没有可复用证据，恢复后应重新提交。
 
@@ -90,3 +92,45 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 - `primaryError` 是主错误，`secondaryErrors` 保留附加标签。编译错误优先，随后按有证据的错误影响范围及用例顺序确定。仅有特殊输入失败不会直接推出边界遗漏。没有失败证据的源代码风险标为 POTENTIAL，已确认问题标为 CONFIRMED。模型自评置信度不代替执行事实。
 - 学生仅看到自己的结果及公开样例明细。隐藏用例只显示类型、特征和状态。在线模型原文仅向教师提供，学生端按已校验的分类、行号、源码片段及得分生成针对性反馈，避免把自由文本中的参考答案带出。
 - `judgeMode` 和 `llmMode` 分别标记执行证据与反馈来源。一个为 MOCK 即为模拟记录。实验计数参见[实验口径](experiment.md)。
+
+## 按轮次集成
+
+使用同一 Cookie 会话请求 `GET /integrations/evaluations/{evaluationId}`。学生本人和教师读取相同摘要，其他学生收到 404，未登录收到 401。示例编号仅用于说明结构。
+
+```json
+{
+  "schemaVersion": "1.0", "evaluationId": 8, "submissionId": 7,
+  "problemId": 1, "revision": 2, "status": "COMPLETED", "verdict": "WA",
+  "scoreValid": true, "totalScore": 80,
+  "scores": {"correctness": 50, "boundary": 10, "logic": 10, "quality": 10},
+  "diagnosticValid": true,
+  "primaryError": {"category": "BOUNDARY_ERROR", "subtype": "NUMERIC_OVERFLOW"},
+  "judgeMode": "MOCK", "llmMode": "MOCK", "simulated": true,
+  "ruleVersion": "1.0", "promptVersion": "1.0", "reportPath": "/#/evaluations/8"
+}
+```
+
+仅对 PENDING、COMPILING、RUNNING、EVALUATING 继续轮询。COMPLETED、PARTIAL、FAILED 都是终态。收到未知状态、摘要版本或编号不符时停止并报错。等待超时后按原编号恢复，禁止自动重新提交。受理响应丢失时先查提交历史。复评创建新编号，旧摘要和链接仍指向原轮次。
+
+成绩以 `scoreValid` 为准，零分有效。CE 的四项和总分均为 null。PARTIAL 可保留规则项。诊断有效性看 `diagnosticValid`。任一模式为 MOCK 时 `simulated=true`，不可计为正式成绩。摘要不传学生身份、源码、参考解、用例、模型原文和诊断自由文本。用前端站点地址拼接 `reportPath`，访问仍需授权。详见[客户端示例](integration.md)。
+
+## 教师模型接入
+
+仅教师可访问，写请求遵循会话和 CSRF 约定。全站共享一套配置，判题模式独立管理。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| GET | `/model-settings` | 返回 revision、mode、baseUrl、model 和 hasKey，不返回密钥 |
+| POST | `/model-settings/reveal?revision=1` | 教师显式查看当前版本的密钥，响应仅含 apiKey，禁止缓存。过期返回 409，未配置返回 400 |
+| POST | `/model-settings/test` | 使用待保存配置发送简短 JSON 请求，成功返回 204，连接或协议失败返回 502，不保存 |
+| PUT | `/model-settings` | 保存并返回新版配置。仍有在途任务或 revision 过期返回 409 |
+
+测试与保存请求使用相同结构，revision 取自 GET。首次接入或更换地址须提供 apiKey，同一地址留空沿用已存密钥。服务端追加 /chat/completions。远程只接受 HTTPS，本机可用 HTTP。测试和正式调用都可能产生费用。
+
+```json
+{"revision":0,"mode":"ONLINE","baseUrl":"https://api.example.org/v1","model":"model-id","apiKey":"由教师填写"}
+```
+
+保留原地址、模型和空密钥并将 mode 改为 MOCK 可暂停在线调用。仅提交 revision 和 mode=MOCK 会清除接入配置。教学系统旧版环境配置不自动迁移。
+
+**在线提交兼容说明**：当 submission-options 返回 ONLINE 时，客户端展示源码发送提示后，需在 POST /submissions 请求中带上 `"allowOnline":true`。缺少授权标记返回 409，不创建任务。模拟模式可省略此字段。Python 客户端使用 `submit ... --online`。
