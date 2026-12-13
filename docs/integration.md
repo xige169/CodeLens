@@ -28,7 +28,7 @@ python3 integration/codelens.py --server http://127.0.0.1:18183 --user alice ver
 
 命令用学生账号提交项目自带的「最大元素」正确源码，只提交一次，不自动重试。通过条件是评测完成、判题 AC、规则分 50/20、取得模型分项和非空教学反馈，且报告明确标记 `llmMode=ONLINE`。输出评测编号、得分和来源标记，不打印密钥、模型原文或反馈正文。如果 `judgeMode=MOCK`，这是「预置判题证据 + 真实模型」，**不是**真实编译；要同时验证两者需用启用 Docker 判题的隔离实例。没有密钥时用 `verify-model --mock` 验证链路，它会拒绝误向在线模型提交。
 
-也可以在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 保存专用、限额的 `CODELENS_DEEPSEEK_SMOKE_KEY`。合入默认分支后，在 **Actions → Verify DeepSeek evaluation → Run workflow** 手动运行。只在 `master` 的临时 MySQL 环境中运行一次，不读取教学库，不在普通 PR 或计划任务上自动消耗密钥。
+也可以在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 保存专用、限额的 `CODELENS_DEEPSEEK_SMOKE_KEY`。合入默认分支后，在 **Actions → Verify DeepSeek evaluation → Run workflow** 手动运行。默认使用 `DOCKER` 真实判题，如只排查模型可选 `MOCK`。只在 `master` 的临时 MySQL 环境中运行一次，不读取教学库，不在普通 PR 或计划任务上自动消耗密钥。
 
 按 Ctrl+C 停止独立演示，临时数据库随服务清理。重启可重新注册同名学生。常规 `npm --prefix frontend run demo` 使用持久卷和 5173、8080 端口。前端端口冲突可设置 `WEB_PORT`，后端端口冲突需先停止占用服务。Maven 后端默认最多等待 240 秒；首次下载依赖确实较慢时，可在启动前设 `CODELENS_STARTUP_TIMEOUT_MS=360000` 后重试。修改预置题后示例失效，可启动全新的独立演示，保留原库。
 

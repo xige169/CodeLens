@@ -11,8 +11,11 @@ from codelens import CodeLens
 def main():
     key = os.environ.pop("CODELENS_DEEPSEEK_SMOKE_KEY", "").strip()
     teacher_password = os.environ.pop("CODELENS_TEST_TEACHER_PASSWORD", "")
+    judge_mode = os.environ.get("CODELENS_SMOKE_JUDGE_MODE", "MOCK")
     if not key or not teacher_password:
         raise ValueError("缺少在线验收密钥或独立环境教师密码。")
+    if judge_mode not in ("MOCK", "DOCKER"):
+        raise ValueError("在线验收的判题模式无效。")
     client = CodeLens("http://127.0.0.1:18184")
     account = {"username": "deepseek-smoke-" + secrets.token_hex(8), "password": secrets.token_hex(16)}
     client.post("/auth/register", account)
@@ -22,8 +25,8 @@ def main():
         if len(problems) != 1 or problems[0]["revision"] != 2:
             raise ValueError("模型验收要求未经修改的独立预置题。")
         options = client.get(f"/problems/{problems[0]['id']}/submission-options")
-        if (options["judgeMode"], options["llmMode"]) != ("MOCK", "MOCK"):
-            raise ValueError("仅允许在新建的双 Mock 环境开启在线验收。")
+        if (options["judgeMode"], options["llmMode"]) != (judge_mode, "MOCK"):
+            raise ValueError("仅允许在判题模式匹配且尚未启用在线模型的独立环境进行验收。")
 
     with client.session("teacher", teacher_password) as teacher:
         if teacher["role"] != "TEACHER":

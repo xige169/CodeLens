@@ -13,16 +13,17 @@ class DeepSeekSmokeTest(unittest.TestCase):
         yield {"role": "TEACHER" if username == "teacher" else "STUDENT"}
 
     def test_guarded_setup_and_one_live_probe(self):
-        for revision in (0, 7):
-            with self.subTest(revision=revision), patch.dict(os.environ, {
+        for revision, judge in ((0, "MOCK"), (0, "DOCKER"), (7, "MOCK")):
+            with self.subTest(revision=revision, judge=judge), patch.dict(os.environ, {
                 "CODELENS_DEEPSEEK_SMOKE_KEY": "dummy-unit-test-value",
                 "CODELENS_TEST_TEACHER_PASSWORD": "dummy-teacher-password",
+                "CODELENS_SMOKE_JUDGE_MODE": judge,
             }), patch("smoke_deepseek.CodeLens") as factory, redirect_stdout(io.StringIO()) as output:
                 client = factory.return_value
                 client.session.side_effect = self.session
                 client.problems.return_value = [{"title": "最大元素", "id": 3, "revision": 2}]
                 client.get.side_effect = [
-                    {"judgeMode": "MOCK", "llmMode": "MOCK"},
+                    {"judgeMode": judge, "llmMode": "MOCK"},
                     {"revision": revision, "mode": "MOCK", "baseUrl": "", "model": "", "hasKey": False},
                 ]
                 client.verify_model.return_value = {"evaluationId": 1, "feedbackPresent": True}
