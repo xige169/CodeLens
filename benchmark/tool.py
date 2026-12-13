@@ -168,22 +168,27 @@ def validate_entry(data, entry):
         require(impact(tags[0]) == min(map(impact, tags)), "主错误须按失败用例数量和顺序确定")
 
 
+def add_packet(data, packet, path, rows):
+    """Validate an already parsed packet; duplicate checks also span prior packets."""
+    require(isinstance(packet, dict) and set(packet) == {"datasetSha256", "independent", "reviewer", "entries"}
+            and isinstance(packet["entries"], list), f"{path} 不是标注包")
+    require(packet["datasetSha256"] == data["datasetSha256"], f"{path} 候选版本不匹配")
+    require(packet["independent"] is True and text(packet["reviewer"]), f"{path} 缺少独立人工标注声明或标注人")
+    for entry in packet["entries"]:
+        require(isinstance(entry, dict) and "sampleId" in entry, f"{path} 标注记录缺少样本编号")
+        sid = entry["sampleId"]
+        require(type(sid) is int and sid in data["samples"] and sid not in rows, f"未知或重复的样本 {sid}")
+        try:
+            validate_entry(data, entry)
+        except (ValueError, KeyError, TypeError) as err:
+            raise ValueError(f"{path} 样本 {sid}：{err}") from err
+        rows[sid] = {**entry, "reviewer": packet["reviewer"].strip()}
+
+
 def annotations(data, paths):
     rows = {}
     for path in paths:
-        packet = read(path)
-        require(set(packet) == {"datasetSha256", "independent", "reviewer", "entries"}
-                and isinstance(packet["entries"], list), f"{path} 不是标注包")
-        require(packet["datasetSha256"] == data["datasetSha256"], f"{path} 候选版本不匹配")
-        require(packet["independent"] is True and text(packet["reviewer"]), f"{path} 缺少独立人工标注声明或标注人")
-        for entry in packet["entries"]:
-            sid = entry["sampleId"]
-            require(type(sid) is int and sid in data["samples"] and sid not in rows, f"未知或重复的样本 {sid}")
-            try:
-                validate_entry(data, entry)
-            except (ValueError, KeyError, TypeError) as err:
-                raise ValueError(f"{path} 样本 {sid}：{err}") from err
-            rows[sid] = {**entry, "reviewer": packet["reviewer"].strip()}
+        add_packet(data, read(path), path, rows)
     return rows
 
 
