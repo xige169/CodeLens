@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Clock3, Cpu, FileCode2, History, RefreshCw, Send } from '@lucide/vue'
+import { ArrowLeft, Clock3, Cpu, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
 import { ApiError, message, request, useLoad } from '../api'
 import { difficulties, kindName } from '../format'
 import type { Options, Problem, Submission, TestCase, Ticket } from '../types'
@@ -15,6 +15,12 @@ const template = '#include <iostream>\nusing namespace std;\n\nint main() {\n   
 const code = ref(template)
 const saved = ref(template)
 const busy = ref(false)
+const focused = ref(false)
+function escapeFocus(event: KeyboardEvent) {
+  if (event.key === 'Escape') focused.value = false
+}
+onMounted(() => window.addEventListener('keydown', escapeFocus))
+onBeforeUnmount(() => window.removeEventListener('keydown', escapeFocus))
 const failure = ref('')
 const stale = ref(false)
 const exampleNames: Record<string,string> = { LOGIC: '逻辑', BOUNDARY: '边界', CE: '编译' }
@@ -91,14 +97,14 @@ async function submit() {
       <RouterLink class="back" to="/problems"><ArrowLeft />练习题库</RouterLink>
       <RouterLink class="row" :to="{ path:'/submissions', query:{ problemId: data.problem.id } }"><History :size="16" />本题提交</RouterLink>
     </div>
-    <div class="split workspace">
-      <section class="panel pad stack">
+    <div class="split workspace" :class="{ focused }">
+      <section v-show="!focused" class="panel pad stack">
         <div class="row">
           <h1>{{ data.problem.title }}</h1>
           <span class="badge blue">{{ difficulties[data.problem.difficulty] ?? data.problem.difficulty }}</span>
         </div>
         <div class="row muted">
-          <span>#{{ data.problem.id }} · 版本 {{ data.problem.revision }}</span>
+
           <Clock3 :size="15"/>{{ data.problem.timeLimitMs }} ms
           <Cpu :size="15"/>{{ data.problem.memoryMb }} MB
         </div>
@@ -108,23 +114,30 @@ async function submit() {
         </div>
         <h3>公开样例</h3>
         <p v-if="!data.samples.length" class="muted">本题未设置公开样例</p>
-        <div v-for="(item,i) in data.samples" :key="item.id" class="sample">
-          <p class="muted">样例 {{ i+1 }} · {{ kindName(item.kind) }}用例</p>
+        <div v-for="item in data.samples" :key="item.id" class="sample">
+          <p class="muted">{{ kindName(item.kind) }}用例</p>
           <div class="fields">
             <div>输入<pre>{{ item.inputData }}</pre></div>
             <div>预期输出<pre>{{ item.expectedOutput }}</pre></div>
           </div>
         </div>
       </section>
-      <section class="panel pad stack">
+      <section class="panel pad stack coding">
         <div class="between">
           <h2 class="row"><FileCode2 />main.cpp</h2>
-          <div class="row"><span v-if="data.options.judgeMode === 'DOCKER'" class="badge good">Docker 真实判题</span>
+          <div class="row tools">
+            <span v-if="data.options.judgeMode === 'DOCKER'" class="badge good">Docker 真实判题</span>
             <span v-else class="badge warn">模拟判题</span>
-            <span class="badge">C++17</span><button class="link" @click="replaceCode(template)">重置</button></div>
+            <span class="badge">C++17</span>
+            <button class="link" @click="replaceCode(template)">重置</button>
+            <button class="icon" :aria-label="focused ? '退出专注模式' : '专注模式'" :aria-pressed="focused"
+              :title="focused ? '退出专注模式 (Esc)' : '专注模式'" @click="focused = !focused">
+              <Minimize2 v-if="focused"/><Maximize2 v-else/>
+            </button>
+          </div>
         </div>
         <p v-if="data.previous" class="muted">
-          已载入提交 #{{ data.previous.id }} 的源码。再次提交会创建新记录。
+          已载入之前提交的源码。再次提交会创建新记录。
           <strong v-if="data.previous.problem.revision !== data.problem.revision">题目已更新，请核对当前题面。</strong>
         </p>
         <div v-if="data.options.judgeMode === 'MOCK'" class="notice">
@@ -157,9 +170,27 @@ async function submit() {
 
 <style scoped>
 .workspace { grid-template-columns:minmax(0,4fr) minmax(0,6fr); align-items:start }
+.workspace h3 { display:flex; align-items:center; gap:9px }
+.workspace h3:before { content:""; width:4px; height:15px; background:linear-gradient(#46ccaf,#078c7d); border-radius:5px }
+.workspace section:first-child { background:linear-gradient(140deg,#ecfcf5,white 36%) }
+.workspace .notice { font-size:13px }
+.coding h2 { font:650 16px var(--mono) }
+.coding h2 svg { color:var(--blue) }
+.coding { gap:16px }
+.workspace.focused { grid-template-columns:minmax(0,1fr) }
+.focused :deep(.cm-editor) { height:clamp(320px,calc(100svh - 340px),880px) }
+@media(max-width:620px) {
+  .coding .tools { gap:5px; flex:1; justify-content:flex-end }
+  .coding .tools .badge { padding:0 6px }
+  .coding .tools .badge:nth-child(2) { display:none }
+  .coding .between { gap:6px }
+  .coding h2 { font-size:14px; gap:4px }
+  .coding .primary { min-width:0 }
+}
+.coding .primary { min-width:140px }
 h3 + p,pre,.notice .row:not(:empty) { margin-top:8px }
-.examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#c9d6fa }
-.examples button:disabled { background:transparent; color:#3b5389; opacity:1 }
+.examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#a9d2c9 }
+.examples button:disabled { background:transparent; color:#245f56; opacity:1 }
 .sample { color:#435475; font-size:13px }
 .sample .fields { margin-top:12px }
 @media(max-width:900px) { .workspace { grid-template-columns:minmax(0,1fr) } }

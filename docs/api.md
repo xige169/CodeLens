@@ -79,9 +79,9 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 
 复评不覆盖原结果。会使用当前配置的模型，可能产生调用费用。判题环境故障没有可复用证据，恢复后应重新提交。
 
-提交列表的 `id` 是提交编号，`evaluationId` 指向最新一轮评测。评测列表的 `id` 是当轮评测编号，`submissionId` 指向原提交。两类列表都返回 `status`、`verdict`、`scoreValid`、`totalScore`、`judgeMode` 和 `llmMode`。尚未取得判题结果时 `verdict` 为空。
+提交列表的 `id` 是提交编号，`evaluationId` 指向最新一轮评测。评测列表的 `id` 是当轮评测编号，`submissionId` 指向原提交。两类列表和评测状态均返回提交时的题名 `problemTitle` 与学生用户名 `studentName`。集成摘要仍不包含身份信息。两类列表都返回 `status`、`verdict`、`scoreValid`、`totalScore`、`judgeMode` 和 `llmMode`。尚未取得判题结果时 `verdict` 为空。
 
-分页结果包含 `page`、`pageSize`、`total`、`items`。页码从 1 开始，默认每页 20 条，最多 100 条。提交和评测列表支持 `problemId`、`studentId`、`submissionId`、`status`、`verdict`、`strategy`、`scoreValid`、`errorCategory`、`startTime` 和 `endTime`。仅教师能按学生筛选。时间使用数据库本地时间，如 `2026-12-12T09:00:00`，起点包含、终点不含。提交列表筛选最新评测，评测列表逐条筛选。错误类型匹配已确认的主错误或附加标签。
+分页结果包含 `page`、`pageSize`、`total`、`items`。页码从 1 开始，默认每页 20 条，最多 100 条。提交和评测列表支持题名片段 `problemTitle`（最多 200 字符）、用户名片段 `studentName`（最多 64 字符）、`problemId`、`studentId`、`submissionId`、`status`、`verdict`、`strategy`、`scoreValid`、`errorCategory`、`startTime` 和 `endTime`。仅教师能按学生筛选。时间使用数据库本地时间，如 `2026-12-12T09:00:00`，起点包含、终点不含。提交列表筛选最新评测，评测列表逐条筛选。错误类型匹配已确认的主错误或附加标签。
 
 ## 结果解释
 

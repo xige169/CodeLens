@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, CircleCheck, Download, History, RefreshCw } from '@lucide/vue'
+import { ArrowLeft, CircleCheck, Download, History, RefreshCw, Lightbulb, Sparkles, Clock3, UserRound, ArrowRight } from '@lucide/vue'
 import { ApiError, message, request, teacher, useLoad } from '../api'
 import { dateTime, simulated, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
+import EvaluationProgress from '../components/EvaluationProgress.vue'
 import LoadState from '../components/LoadState.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import ScorePanel from '../components/ScorePanel.vue'
@@ -13,19 +14,33 @@ import VerdictBadge from '../components/VerdictBadge.vue'
 
 const router = useRouter()
 const path = '/evaluations/' + useRoute().params.id
-const phase = ref('')
+const phase = ref<HistoryRow>()
 const busy = ref(false)
 const exporting = ref(false)
 const download = new AbortController()
 onBeforeUnmount(() => download.abort())
 const failure = ref('')
 const tab = ref('feedback')
+const linkedCases = ref<number[]>([])
+const tabs = ref<HTMLElement>()
+async function showCases(ids: number[] = []) {
+  linkedCases.value = ids
+  tab.value = 'tests'
+  await nextTick()
+  tabs.value?.scrollIntoView({ block: 'start' })
+}
 const { data, error, retry } = useLoad(async signal => {
   const get = <T,>(url: string) => request<T>(url, 'GET', undefined, signal)
+  phase.value = undefined
   while (!signal.aborted) {
     const entry = await get<HistoryRow>(path + '/status')
-    phase.value = statuses[entry.status]
-    if (terminal(entry.status)) break
+    signal.throwIfAborted()
+    if (terminal(entry.status)) {
+      // Keep the progress panel mounted while the individual report sections arrive.
+      if (!phase.value) phase.value = entry
+      break
+    }
+    phase.value = entry
     await new Promise(resolve => setTimeout(resolve, 1100))
   }
   signal.throwIfAborted()
@@ -54,6 +69,10 @@ const tags = computed(() => {
   if (!r) return []
   return r.primaryError ? [r.primaryError, ...r.secondaryErrors] : r.secondaryErrors
 })
+// Older evidence arrays included internal test case keys. Keep source excerpts intact.
+function visibleEvidence(lines: string[]) {
+  return lines.filter(line => !/^#\d+ [A-Z_]+$/.test(line) && !/^关联失败用例 \[/.test(line))
+}
 const sources: Record<string, string> = { RULE:'规则', HYBRID:'规则与模型', LLM:'模型' }
 
 async function exportSummary() {
@@ -101,7 +120,8 @@ async function repeat() {
         <History :size="16" />本次提交的全部评测
       </RouterLink>
     </div>
-    <LoadState v-if="!data || !report" :error="error" :label="phase ? phase + ' · 正在获取评测报告…' : undefined" @retry="retry" />
+    <EvaluationProgress v-if="!data && !error && phase && !terminal(phase.status)" :entry="phase" />
+    <LoadState v-else-if="!data || !report" :error="error" @retry="retry" />
     <template v-else>
       <div class="between">
         <div>
@@ -111,14 +131,17 @@ async function repeat() {
             <span class="badge" :class="report.status === 'COMPLETED' ? 'good' : 'warn'">{{ statuses[report.status] }}</span>
             <span v-if="simulated(report)" class="badge warn">模拟评测</span>
           </div>
-          <p class="muted">评测 #{{ report.evaluationId }} · 提交 #{{ report.submissionId }} · 学生 #{{ data.submission.studentId }} · {{ dateTime(report.createdAt) }}</p>
+          <p class="muted row meta">
+            <template v-if="teacher"><UserRound :size="15"/>{{ phase?.studentName }}</template>
+            <Clock3 :size="15"/>{{ dateTime(report.createdAt) }}
+          </p>
         </div>
         <div class="row">
           <button :disabled="busy || exporting" @click="exportSummary" title="下载本轮评测的 JSON 摘要，不含源码、用例或参考答案">
             <Download />{{ exporting ? '正在导出…' : '导出评测摘要' }}
           </button>
           <button v-if="teacher && report.judgeId && report.verdict !== 'SYSTEM_ERROR'" class="primary" :disabled="busy || exporting" @click="repeat"><RefreshCw />发起复评</button>
-          <RouterLink v-if="!teacher" class="button" :to="{path:'/problems/'+data.submission.problem.id,query:{from:report.submissionId}}">继续修改</RouterLink>
+          <RouterLink v-if="!teacher" class="button primary" :to="{path:'/problems/'+data.submission.problem.id,query:{from:report.submissionId}}">继续修改<ArrowRight/></RouterLink>
         </div>
       </div>
       <p v-if="!data.rules || !data.dictionary" class="notice">规则 {{ report.ruleVersion }} 资料不完整，缺失的名称以原始编码显示。已保存的成绩不变。</p>
@@ -130,12 +153,12 @@ async function repeat() {
         </template>
       </p>
       <p v-else-if="report.status === 'PARTIAL'" class="notice">{{ report.failure }}。本轮无有效总分。</p>
-      <p v-if="report.verdict === 'CE'" class="notice">编译失败，未执行测试，不计数值成绩。请根据编译信息和诊断修改代码。</p>
+
       <ScorePanel v-if="data.dimensions.length" :report="report" :rows="data.dimensions" :rules="data.rules" />
       <section class="panel">
-        <div class="tabs">
+        <div ref="tabs" class="tabs">
           <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
-            :key="key" :class="{active:tab === key}" @click="tab = key">{{ name }}</button>
+            :key="key" :class="{active:tab === key}" @click="linkedCases = []; tab = key">{{ name }}</button>
         </div>
         <div class="stack pad">
           <template v-if="tab === 'feedback'">
@@ -152,15 +175,21 @@ async function repeat() {
                 </template>
                 <span v-if="tag.location" class="badge blue">第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行</span>
               </div>
-              <p>{{ tag.reason }}</p>
-              <pre v-if="tag.evidence.length">{{ tag.evidence.join('\n') }}</pre>
-              <p><strong>修改建议</strong>　{{ tag.suggestion }}</p>
-              <p class="muted">来源 · {{ sources[tag.source] ?? tag.source }}
-                <template v-if="tag.confidence != null">　模型自评置信度 {{ tag.confidence }}</template>
-              </p>
+              <p v-if="teacher || report.llmMode === 'MOCK'">{{ tag.reason }}</p>
+              <pre v-if="visibleEvidence(tag.evidence).length">{{ visibleEvidence(tag.evidence).join('\n') }}</pre>
+              <p class="advice"><Lightbulb :size="17"/><strong>修改建议</strong> {{ tag.suggestion }}</p>
+              <div class="between evidence">
+                <span class="muted">来源 · {{ sources[tag.source] ?? tag.source }}
+                  <template v-if="tag.confidence != null">　模型自评置信度 {{ tag.confidence }}</template>
+                </span>
+                <button v-if="tag.caseIds?.length" class="link" @click="showCases(tag.caseIds)">
+                  查看关联用例 ({{ tag.caseIds.length }})<ArrowRight/>
+                </button>
+              </div>
             </article>
             <div v-if="report.feedback" class="teaching">
-              <h3>教学反馈</h3>
+              <h3 class="row"><Sparkles :size="18"/>教学反馈</h3>
+              <template v-if="teacher || report.llmMode === 'MOCK'">
               <p>{{ report.feedback.summary }}</p>
               <div v-if="report.feedback.strengths.length"><b>做得好的地方</b>
                 <ul><li v-for="(line,i) in report.feedback.strengths" :key="i">{{ line }}</li></ul>
@@ -168,18 +197,30 @@ async function repeat() {
               <div v-if="report.feedback.improvements.length"><b>改进方向</b>
                 <ul><li v-for="(line,i) in report.feedback.improvements" :key="i">{{ line }}</li></ul>
               </div>
+              </template>
+              <p v-else-if="report.verdict === 'CE'">先根据编译信息修复首处错误，再次编译确认。编译通过后，系统才会运行测试用例并评分。</p>
+              <p v-else-if="report.testSummary">
+                普通用例通过 {{ report.testSummary.normalPassed }} / {{ report.testSummary.normalTotal }}，
+                边界用例通过 {{ report.testSummary.boundaryPassed }} / {{ report.testSummary.boundaryTotal }}。
+                {{ report.verdict === 'AC' ? '所有测试均通过，可以对照评分依据继续优化代码。' : '先查看未通过的用例，再对照上方诊断调整代码。' }}
+              </p>
+              <button v-if="report.verdict !== 'CE'" class="link" @click="showCases()">查看用例结果<ArrowRight/></button>
             </div>
           </template>
           <template v-else-if="tab === 'tests'">
-            <TestResults v-if="report.judgeId" :judge-id="report.judgeId" />
+            <div v-if="linkedCases.length" class="between notice">
+              本条诊断关联的失败用例
+              <button class="link" @click="linkedCases = []">显示全部用例</button>
+            </div>
+            <TestResults v-if="report.judgeId" :judge-id="report.judgeId" :linked="linkedCases" />
             <p v-else>本轮没有判题记录</p>
           </template>
           <template v-else-if="tab === 'source'">
-            <h3>提交 #{{ report.submissionId }} · C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
+            <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
             <CodeEditor readonly :model-value="data.submission.sourceCode" label="提交源码" />
           </template>
           <template v-else>
-            <h3>题目 #{{ data.submission.problem.id }} · 提交时版本 {{ data.submission.problem.revision }}</h3>
+            <h3>{{ data.submission.problem.title }} · 提交时的题目</h3>
             <div v-for="(label,key) in {description:'题目描述',inputSpec:'输入格式',outputSpec:'输出格式'}" :key="key">
               <b>{{ label }}</b><p class="prose">{{ data.submission.problem[key] }}</p>
             </div>
@@ -191,20 +232,39 @@ async function repeat() {
           </template>
         </div>
       </section>
-      <div class="muted row">
-        <span>{{ report.strategy }}</span> · 判题 {{ report.judgeMode }} · 模型 {{ report.llmMode }} · 规则 {{ report.ruleVersion }} · 提示词 {{ report.promptVersion }}
-        <span v-if="data.judge">· 判题 #{{ report.judgeId }} · {{ data.judge.environment }}</span>
+      <div class="muted row foot">
+        <span>{{ report.judgeMode === 'DOCKER' ? 'Docker 真实判题' : '模拟判题' }}</span>
+        <span>{{ report.llmMode === 'ONLINE' ? '在线模型' : '模拟模型' }}</span>
+        <span>评分规则 {{ report.ruleVersion }}</span>
+        <span>提示词版本 {{ report.promptVersion }}</span>
+        <span v-if="data.judge">{{ data.judge.environment }}</span>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-h1 { font-size:26px }
-p,pre,.teaching > div { margin-top:10px }
-.diagnosis { padding:0 0 18px; border-bottom:1px solid var(--line) }
+.meta { margin-top:8px; gap:7px }
+.meta svg:not(:first-child) { margin-left:8px }
+.diagnosis { padding:0 0 20px; border-bottom:1px solid var(--line) }
+.diagnosis:last-child { border:0; padding:0 }
+.diagnosis h3 { font-size:17px }
+.evidence { margin-top:13px; gap:7px }
+.evidence button { font-size:13px }
 .diagnosis .muted { font-size:12px }
-.teaching { background:#f1f6ff; border-radius:10px; padding:18px 22px }
-.teaching h3 { color:#2546ad }
+.diagnosis pre { background:#132e3c; color:#d9f8f1; padding:16px 20px; line-height:1.85 }
+.diagnosis p,pre,.teaching > div,.teaching p,.teaching button { margin-top:13px }
+.advice { color:#365560 }
+.advice strong { color:var(--ink); margin-right:8px }
+.advice svg { color:#078776; vertical-align:middle; margin-right:6px }
+.teaching { background:linear-gradient(110deg,#e4f8ef,#eff8fb); border:1px solid #d5efe6; border-radius:14px; padding:19px 22px; color:#2e5157 }
+.teaching h3 { color:var(--blue) }
 .muted { overflow-wrap:anywhere }
+.foot { justify-content:center; font-size:12px }
+.foot span + span:before { content:'·'; margin-right:10px }
+@media(max-width:600px) {
+  .between button,.between .button { padding-inline:10px; font-size:13px }
+  .between a { font-size:13px }
+  .foot { justify-content:start }
+}
 </style>

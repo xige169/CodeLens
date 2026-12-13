@@ -229,6 +229,12 @@ class ApiTest {
                 if (count++==0) {
                     String sub="/submissions/"+created.path("submissionId").asLong();
                     var item=student.get("/submissions").at("/items/0");
+                    String name=student.get("/auth/me").path("username").asString();
+                    assertThat(item.path("studentName").asString()).isEqualTo(name);
+                    assertThat(item.path("problemTitle").asString()).isEqualTo(task.title());
+                    String filter="?studentName="+name+"&problemTitle="+URLEncoder.encode(task.title(),java.nio.charset.StandardCharsets.UTF_8);
+                    assertThat(teacher.get("/evaluations"+filter).at("/items/0/studentName").asString()).isEqualTo(name);
+                    assertThat(student.get("/submissions?problemTitle=absentXYZ").path("total").asInt()).isZero();
                     assertThat(item.path("judgeMode").asString()).isEqualTo("MOCK");
                     assertThat(item.path("totalScore").asInt()).isEqualTo(100);
                     assertThat(student.get("/evaluations").at("/items/0/verdict").asString()).isEqualTo("AC");

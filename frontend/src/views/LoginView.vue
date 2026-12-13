@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from '@lucide/vue'
 import { ApiError, login, message, sessionMessage } from '../api'
+import FlowLines from '../components/FlowLines.vue'
 import CodeArt from '../components/CodeArt.vue'
 
 const registering = ref(false)
@@ -40,7 +41,8 @@ async function submit() {
 
 <template>
   <main class="login">
-    <section class="poster grid-paper">
+    <section class="poster">
+      <FlowLines/>
       <div class="brand"><img src="/logo.svg" alt="">CodeLens</div>
       <CodeArt />
       <div class="caption">
@@ -81,31 +83,31 @@ async function submit() {
 </template>
 
 <style scoped>
-.login { display:grid; grid-template-columns: 52% 48%; min-height:100svh; background:white }
+.login { display:grid; grid-template-columns:1.05fr 1fr; min-height:100svh; background:white }
 .poster,.entry { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:36px; position:relative }
-.poster { padding:94px 30px 72px; border-right:1px solid #d4defb }
-.brand { position:absolute; top:42px; left:8%; font-size:25px }
-.brand img { width:39px }
-.code-art { width:min(93%,580px); filter: drop-shadow(0 18px 16px #4561a51f) }
-.caption { text-align:center; margin-top:28px }
-h2 { font-size:clamp(28px,2.5vw,38px); letter-spacing:.04em }
-.caption p { display:flex; align-items:center; justify-content:center; gap:14px; color:#50638f; font-size:16px; margin-top:14px }
-i { background:#677fb7; width:4px; height:4px; border-radius:50% }
-.login-form { width:min(100%,380px); display:grid; gap:22px }
-.login-form h1 { font-size:32px; margin:0 }
-.login-form > p:not(.alert) { color:var(--muted); margin:-12px 0 12px; font-size:15px }
-.login-form input,.primary { height:48px }
+.poster { padding:92px 0 82px; color:#effffc; overflow:hidden; background:radial-gradient(ellipse at 47% 48%,#136364,transparent 59%),linear-gradient(145deg,#102737,#0c333f) }
+.flow { color:#46e6c546; width:185%; left:-50%; height:64%; top:16%; transform:rotate(-10deg) }
+.brand { position:absolute; top:42px; left:8%; font-size:26px }
+.brand img { width:43px }
+.code-art { width:min(93%,580px) }
+.caption { text-align:center; margin-top:30px; z-index:1 }
+h2 { font-size:clamp(26px,2.4vw,40px); letter-spacing:.04em }
+.caption p { display:flex; align-items:center; justify-content:center; gap:15px; color:#bae6dc; font-size:16px; margin-top:14px }
+i { background:#6ceccd; width:5px; height:5px; border-radius:50% }
+.login-form { width:min(100%,386px); display:grid; gap:23px; animation:enter .5s ease-out }
+.login-form h1 { font-size:34px }
+.login-form > p:not(.alert) { color:var(--muted); margin:-14px 0 14px; font-size:15px }
+.login-form input,.primary { height:50px }
 .login-form input { padding-right:48px }
 .field-icon .icon { position:absolute; right:6px }
 .primary { margin-top:6px; font-size:16px }
 .switch { text-align:center; color:var(--muted); margin-top:4px }
 @media(max-width:760px) {
   .login { display:block }
-  .poster { padding:18px 6%; flex-direction:row; justify-content:space-between; border:0 }
+  .poster { padding:18px 6%; flex-direction:row; justify-content:space-between }
   .brand { position:static; font-size:21px }
-  .brand img { width:32px }
   .caption { display:none }
-  .code-art { width:35%; max-width:160px }
-  .entry { padding:clamp(40px,10vh,80px) 7% }
+  .code-art { width:39%; max-width:165px }
+  .entry { padding:clamp(40px,8vh,74px) 7% }
 }
 </style>

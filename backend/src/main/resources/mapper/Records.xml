@@ -13,10 +13,12 @@
   <select id="submission" resultType="com.aijudge.submission.Records$Submission">
     SELECT * FROM submission WHERE id=#{id}
   </select>
-  <sql id="entryColumns">e.*,s.student_id,s.problem_id,s.revision,j.verdict</sql>
+  <sql id="title">JSON_UNQUOTE(JSON_EXTRACT(s.snapshot,'$.problem.title'))</sql>
+  <sql id="displayNames"><include refid="title"/> AS problem_title, u.username AS student_name</sql>
+  <sql id="entryColumns">e.*,s.student_id,s.problem_id,s.revision,j.verdict,<include refid="displayNames"/></sql>
   <sql id="entry">
     SELECT <include refid="entryColumns"/> FROM evaluation e JOIN submission s ON s.id=e.submission_id
-    LEFT JOIN judge_result j ON j.id=e.judge_id
+    JOIN sys_user u ON u.id=s.student_id LEFT JOIN judge_result j ON j.id=e.judge_id
   </sql>
   <select id="entry" resultType="com.aijudge.submission.Records$Entry">
     <include refid="entry"/> WHERE e.id=#{id}
@@ -63,6 +65,8 @@
   <sql id="filter">
     <if test="student != null">AND s.student_id=#{student}</if>
     <if test="problem != null">AND s.problem_id=#{problem}</if>
+    <if test="f.problemTitle != null">AND LOCATE(LOWER(#{f.problemTitle}),LOWER(<include refid="title"/>)) &gt; 0</if>
+    <if test="f.studentName != null">AND LOCATE(#{f.studentName},u.username) &gt; 0</if>
     <if test="f.status != null">AND e.status=#{f.status}</if>
     <if test="f.verdict != null">AND j.verdict=#{f.verdict}</if>
     <if test="f.strategy != null">AND e.strategy=#{f.strategy}</if>
@@ -73,7 +77,7 @@
   </sql>
   <sql id="submissions">
     FROM submission s JOIN evaluation e ON e.id=(SELECT MAX(l.id) FROM evaluation l WHERE l.submission_id=s.id)
-    LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
+    JOIN sys_user u ON u.id=s.student_id LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
     <include refid="filter"/>
     <if test="f.submissionId != null">AND s.id=#{f.submissionId}</if>
     <if test="f.startTime != null">AND s.created_at &gt;= #{f.startTime}</if>
@@ -81,12 +85,12 @@
   </sql>
   <select id="submissions" resultType="com.aijudge.submission.Records$Item">
     SELECT s.id,s.student_id,s.problem_id,s.revision,s.language,s.created_at,e.id AS evaluation_id,e.status,j.verdict,
-           e.judge_mode,e.llm_mode,e.score_valid,e.total_score
+           e.judge_mode,e.llm_mode,e.score_valid,e.total_score,<include refid="displayNames"/>
     <include refid="submissions"/> ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
   </select>
   <select id="countSubmissions" resultType="long">SELECT COUNT(*) <include refid="submissions"/></select>
   <sql id="evaluations">
-    FROM evaluation e JOIN submission s ON s.id=e.submission_id LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
+    FROM evaluation e JOIN submission s ON s.id=e.submission_id JOIN sys_user u ON u.id=s.student_id LEFT JOIN judge_result j ON j.id=e.judge_id WHERE 1=1
     <include refid="filter"/>
     <if test="submission != null">AND s.id=#{submission}</if>
     <if test="f.startTime != null">AND e.created_at &gt;= #{f.startTime}</if>

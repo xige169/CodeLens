@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { Cable, Eye, EyeOff, KeyRound, LockKeyhole, Save, Server, Trash2 } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
+import FlowLines from '../components/FlowLines.vue'
 import LoadState from '../components/LoadState.vue'
 
 type Mode = 'MOCK' | 'ONLINE'
@@ -110,9 +111,7 @@ async function apply(action: 'test' | 'save' | 'clear') {
   <div v-else class="stack">
     <div class="between">
       <h1>大模型接入</h1>
-      <span class="badge" :class="data.mode === 'ONLINE' ? 'good' : 'blue'">
-        当前生效 · {{ data.mode === 'ONLINE' ? '在线模型' : '模拟模式' }}
-      </span>
+      <span v-if="dirty" class="badge warn">有未保存的更改</span>
     </div>
     <div class="layout">
       <form class="panel" autocomplete="off" @submit.prevent="apply('save')">
@@ -160,28 +159,43 @@ async function apply(action: 'test' | 'save' | 'clear') {
           </div>
         </fieldset>
       </form>
-      <aside class="panel pad stack">
+      <aside class="stack">
+        <div class="current pad">
+          <FlowLines/>
+          <span class="row"><i/>当前生效 · {{ data.mode === 'ONLINE' ? '在线模型' : '模拟模式' }}</span>
+          <h2>{{ data.mode === 'ONLINE' ? data.model : '本地模拟' }}</h2>
+          <small>{{ data.mode === 'ONLINE' ? '新提交与复评使用此模型' : '仅支持预置源码的模拟反馈' }}</small>
+        </div>
+        <section class="panel pad stack">
         <h2 class="row"><LockKeyhole />使用说明</h2>
         <div><h3>全站共享</h3><p>教师保存后，新提交和复评立即生效。历史报告保持不变。切换到模拟模式可以保留已保存的密钥。</p></div>
         <div><h3>测试连接</h3><p>测试会发送一条简短请求，可能产生费用。不会发送学生代码，也不会自动启用模型。</p></div>
         <div><h3>数据与权限</h3><p>在线评测会发送题面、参考答案、源码和判题证据。隐藏用例仅发送摘要。请确认服务可信且已获授权。</p></div>
         <button v-if="data.hasKey" type="button" class="danger" :disabled="!!busy" @click="apply('clear')"><Trash2 />清除接入配置</button>
+        </section>
       </aside>
     </div>
   </div>
 </template>
 
 <style scoped>
+.current { position:relative; background:linear-gradient(125deg,#102c3b,#185c5b); overflow:hidden; border-radius:20px; color:white }
+.current .flow { color:#8cfde528 }
+.current span,.current small,.current h2 { position:relative }
+.current span { font-size:13px; color:#acffe6 }
+.current small { color:#d0efe9 }
+.current h2 { font-size:22px; margin:12px 0 3px }
+.current i { width:7px; height:7px; border-radius:50%; background:#74edc6; box-shadow:0 0 0 4px #66f9dc24 }
 .key-field { display:grid; gap:7px }
 .key-field input { padding-right:48px }
 .key-field button { position:absolute; right:6px }
 .layout { display:grid; gap:24px; grid-template-columns:minmax(0,2fr) minmax(270px,1fr); align-items:start }
-fieldset { border:0; margin:0; min-inline-size:0 }
-.choice { display:flex; gap:12px; align-items:center; border:1px solid var(--line); padding:15px; border-radius:10px; cursor:pointer }
+fieldset { border:0; gap:23px; margin:0; min-inline-size:0 }
+.choice { display:flex; transition:background .2s,border-color .2s; gap:12px; align-items:center; border:1px solid var(--line); padding:15px; border-radius:10px; cursor:pointer }
 .choice.selected { border-color:var(--blue); background:var(--tint); color:var(--blue) }
 .choice input { width:16px; height:16px; flex:none; margin:0; accent-color:var(--blue) }
 .choice small { display:block; margin-top:3px }
 h2 svg { color:var(--blue) }
-aside p { margin-top:6px; color:var(--muted); line-height:1.85 }
+aside p { font-size:13px; margin-top:6px; color:var(--muted); line-height:1.85 }
 @media(max-width:820px) { .layout { grid-template-columns:minmax(0,1fr) } }
 </style>

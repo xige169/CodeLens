@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ArchiveTest {
     private Entry round(long id, String version) {
         return new Entry(id,2,3,4,5,6L,"RULE_LLM","COMPLETED","DOCKER","ONLINE",true,
-                BigDecimal.TEN,true,version,"1.0",null,null,null,"WA");
+                BigDecimal.TEN,true,version,"1.0",null,null,null,"WA","求和","student");
     }
 
     @Test

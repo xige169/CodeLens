@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler, Plug } from '@lucide/vue'
+import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler, Plug, ChevronRight } from '@lucide/vue'
 import { logout, message, restore, teacher, user } from './api'
 import LoginView from './views/LoginView.vue'
 
@@ -36,23 +36,26 @@ async function signOut() {
 <template>
   <div v-if="!ready" class="empty">正在恢复会话…</div>
   <LoginView v-else-if="!user" />
-  <template v-else>
+  <div v-else class="shell">
     <header class="app-header">
-      <div class="wrap bar">
+      <div class="bar">
         <RouterLink class="brand" to="/problems"><img src="/logo.svg" alt="">CodeLens</RouterLink>
-        <nav>
+        <nav aria-label="主导航">
           <RouterLink v-for="link in links" :key="link.path" :to="link.path"
             :class="{ active: route.path.startsWith(link.path) }">
-            <component :is="link.icon" :size="17" />
-            {{ teacher && link.admin ? link.admin : link.title }}
+            <component :is="link.icon" :size="19" />
+            <span>{{ teacher && link.admin ? link.admin : link.title }}</span><ChevronRight class="nav-tip" :size="15" />
           </RouterLink>
-          <RouterLink v-if="teacher" to="/model-settings" active-class="active"><Plug :size="17" />模型接入</RouterLink>
+          <RouterLink v-if="teacher" to="/model-settings" active-class="active"><Plug :size="19" /><span>模型接入</span><ChevronRight class="nav-tip" :size="15" /></RouterLink>
         </nav>
+        <svg class="rail-waves" aria-hidden="true" viewBox="0 0 224 220" fill="none">
+          <path v-for="i in 30" :key="i" :d="'M-10 '+(156+i*2)+' C 80 '+(220-i*4)+' 108 '+(20+i*6)+' 240 '+(75+i*3)" stroke="currentColor" stroke-width=".75"/>
+        </svg>
         <div class="account">
           <div class="avatar">{{ Array.from(user.username)[0].toUpperCase() }}</div>
           <div>
             <strong :title="user.username">{{ user.username }}</strong>
-            <small>{{ teacher ? '教师' : '学生' }} · #{{ user.id }}</small>
+            <small>{{ teacher ? '教师' : '学生' }}</small>
           </div>
           <button class="icon" aria-label="退出登录" title="退出登录" :disabled="busy" @click="signOut"><LogOut /></button>
         </div>
@@ -65,5 +68,5 @@ async function signOut() {
       </div>
       <RouterView v-else :key="route.fullPath" />
     </main>
-  </template>
+  </div>
 </template>

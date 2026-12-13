@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
+import { ArrowUpRight, Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
 import { query, request, teacher, useLoad } from '../api'
-import { dateTime, simulated, statuses, verdicts } from '../format'
+import { dateTime, simulated, statuses, terminal, verdicts } from '../format'
 import type { Dictionary, HistoryRow, Page } from '../types'
 import PagerBar from '../components/PagerBar.vue'
 import LoadState from '../components/LoadState.vue'
@@ -12,24 +12,41 @@ import VerdictBadge from '../components/VerdictBadge.vue'
 const route = useRoute()
 const router = useRouter()
 const submissions = route.path === '/submissions'
-const fields = ['problemId','submissionId','status','verdict','scoreValid','errorCategory','startTime','endTime']
-if (teacher.value) fields.push('studentId')
+const fields = ['problemTitle','problemId','submissionId','status','verdict','scoreValid','errorCategory','startTime','endTime']
+if (teacher.value) fields.push('studentId','studentName')
 const applied = Object.fromEntries(fields.map(key => [key,String(route.query[key] || '')]))
 const filters = reactive({ ...applied })
 const advanced = ref(!!(applied.scoreValid || applied.errorCategory || applied.startTime || applied.endTime))
 const invalid = computed(() => filters.startTime && filters.endTime && filters.startTime >= filters.endTime)
 const page = Number(route.query.page) || 1
 const path = route.path
+const listUrl = path + query({ ...applied, page, pageSize: 15 })
+const updateFailed = ref(false)
 const { data, error, retry } = useLoad(async signal => {
   const [list, dictionary] = await Promise.all([
-    request<Page<HistoryRow>>(path + query({ ...applied, page, pageSize: 15 }), 'GET', undefined, signal),
+    request<Page<HistoryRow>>(listUrl, 'GET', undefined, signal),
     request<Dictionary>('/error-categories', 'GET', undefined, signal),
   ])
+  updateFailed.value = false
   return { list, dictionary }
 })
 
+watch(data, (value, _, cleanup) => {
+  if (!value?.list.items.some(row => !terminal(row.status))) return
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const list = await request<Page<HistoryRow>>(listUrl, 'GET', undefined, controller.signal)
+      if (!controller.signal.aborted) data.value = { ...value, list }
+    } catch {
+      if (!controller.signal.aborted) updateFailed.value = true
+    }
+  }, 4000)
+  cleanup(() => { clearTimeout(timer); controller.abort() })
+})
+
 function navigate(page = 1, values = applied) {
-  const params = Object.fromEntries(Object.entries(values).filter(([,value]) => value !== ''))
+  const params = Object.fromEntries(Object.entries(values).map(([k,v]) => [k,v.trim()]).filter(([,v]) => v))
   const target = { path, query: { ...params, page } }
   if (router.resolve(target).fullPath === route.fullPath) retry()
   else router.push(target)
@@ -54,17 +71,19 @@ function reset() {
     <section class="panel">
       <form class="panel-head stack" @submit.prevent="!invalid && navigate(1,filters)">
         <div class="filter">
-          <label>题目编号<input v-model="filters.problemId" type="number" min="1" placeholder="全部题目"></label>
-          <label v-if="teacher">学生编号<input v-model="filters.studentId" type="number" min="1" placeholder="全部学生"></label>
-          <label>提交编号<input v-model="filters.submissionId" type="number" min="1" placeholder="全部提交"></label>
-          <label>评测状态<select v-model="filters.status">
+          <span class="field-icon"><Search/>
+            <input v-model="filters.problemTitle" type="search" aria-label="搜索题目" placeholder="搜索题目名称" maxlength="200">
+          </span>
+          <input v-if="teacher" v-model="filters.studentName" type="search" aria-label="学生用户名" placeholder="学生用户名" maxlength="64">
+          <select aria-label="评测状态" v-model="filters.status">
             <option value="">全部状态</option>
             <option v-for="(name, key) in statuses" :key="key" :value="key">{{ name }}</option>
-          </select></label>
-          <label>执行结果<select v-model="filters.verdict">
+          </select>
+          <select aria-label="执行结果" v-model="filters.verdict">
             <option value="">全部结果</option>
-            <option v-for="(name, key) in verdicts" :key="key" :value="key" :disabled="key==='NOT_RUN'">{{ key }} · {{ name }}</option>
-          </select></label>
+            <option v-for="(name, key) in verdicts" :key="key" :value="key" :disabled="key==='NOT_RUN'">{{ name }}</option>
+          </select>
+          <button class="primary" :disabled="!!invalid">查询</button>
         </div>
         <div v-show="advanced" class="filter more">
           <label>评分有效性<select v-model="filters.scoreValid">
@@ -79,13 +98,17 @@ function reset() {
         </div>
         <p v-if="invalid" class="alert">结束时间须晚于开始时间</p>
         <div class="between">
-          <button class="link" type="button" :aria-expanded="advanced" @click="advanced = !advanced"><SlidersHorizontal />{{ advanced ? '收起筛选' : '更多筛选' }}</button>
           <div class="row">
-            <button type="button" @click="reset">重置</button>
-            <button class="primary" :disabled="!!invalid"><Search />查询</button>
+            <button class="link" type="button" :aria-expanded="advanced" @click="advanced = !advanced"><SlidersHorizontal />{{ advanced ? '收起筛选' : '更多筛选' }}</button>
+            <span v-if="applied.submissionId" class="badge blue">同一次提交</span>
+            <span v-else-if="applied.problemId" class="badge blue">{{ data?.list.items[0]?.problemTitle || '当前题目' }}</span>
+            <span v-if="applied.studentId" class="badge blue">{{ data?.list.items[0]?.studentName || '指定学生' }}</span>
+            <button v-if="Object.values(filters).some(Boolean) || Object.values(applied).some(Boolean)" type="button" class="link reset" @click="reset">清除筛选</button>
           </div>
+          <span v-if="data" class="muted">共 {{ data.list.total }} 条{{ submissions ? '提交' : '评测' }}</span>
         </div>
       </form>
+      <p v-if="updateFailed" class="notice" role="alert">记录更新失败，请点击刷新。</p>
       <LoadState v-if="!data" :error="error" @retry="retry" />
       <template v-else>
         <div v-if="!data.list.items.length" class="empty">
@@ -96,27 +119,26 @@ function reset() {
         <div v-else class="scroll">
           <table>
             <thead><tr>
-              <th>{{ submissions ? '提交' : '评测' }}</th><th v-if="!submissions">提交</th>
               <th>题目</th><th v-if="teacher">学生</th><th>执行结果</th><th>得分</th><th>状态</th>
               <th>来源</th><th>{{ submissions ? '提交' : '评测' }}时间</th><th>详情</th>
             </tr></thead>
             <tbody>
               <tr v-for="row in data.list.items" :key="row.id">
-                <td :data-label="submissions ? '提交' : '评测'">#{{ row.id }}</td>
-                <td v-if="!submissions" data-label="提交">#{{ row.submissionId }}</td>
-                <td data-label="题目">#{{ row.problemId }}</td>
-                <td v-if="teacher" data-label="学生">#{{ row.studentId }}</td>
-                <td><VerdictBadge :verdict="row.verdict" /></td>
-                <td data-label="得分"><strong>{{ row.scoreValid ? row.totalScore : '—' }}</strong></td>
-                <td>{{ statuses[row.status] }}</td>
-                <td><span class="badge" :class="{warn:simulated(row)}">{{ simulated(row) ? '模拟' : '真实' }}</span></td>
-                <td class="muted time">{{ dateTime(row.createdAt) }}</td>
-                <td class="detail"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">查看报告</RouterLink></td>
+                <td class="subject"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">{{ row.problemTitle }}</RouterLink></td>
+                <td v-if="teacher" class="author">
+                  <span class="avatar">{{ row.studentName?.slice(0,1).toUpperCase() }}</span>{{ row.studentName }}
+                </td>
+                <td class="verdict"><VerdictBadge :verdict="row.verdict" /></td>
+                <td class="points"><strong>{{ row.scoreValid ? row.totalScore : '—' }}</strong></td>
+                <td class="state"><span class="dot" :class="row.status"/>{{ statuses[row.status] }}</td>
+                <td class="source"><span :class="simulated(row) ? 'badge warn' : 'muted'">{{ simulated(row) ? '模拟' : '真实' }}</span></td>
+                <td class="muted time" :title="dateTime(row.createdAt)">{{ dateTime(row.createdAt) }}</td>
+                <td class="detail"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">查看报告<ArrowUpRight :size="15" /></RouterLink></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <PagerBar v-bind="data.list" @change="navigate" />
+        <PagerBar v-if="data.list.total > data.list.pageSize || page > 1" v-bind="data.list" @change="navigate" />
       </template>
     </section>
   </div>
@@ -124,23 +146,62 @@ function reset() {
 
 <style scoped>
 h1 + p { margin-top:6px }
-.filter { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:16px }
-.more { grid-template-columns:repeat(auto-fit,minmax(220px,1fr)) }
-th,td { padding:14px }
+.panel { overflow:hidden }
+.panel-head { gap:16px }
+.filter { display:flex; gap:12px }
+.filter > * { min-width:0; flex:1 }
+.filter > .field-icon { flex:1.8 }
+.filter > button { flex:0 0 auto; min-width:80px }
+.filter input[type=search] { min-width:0 }
+.more { display:grid; grid-template-columns:repeat(auto-fit,minmax(192px,1fr)) }
+.reset { color:var(--muted); font-weight:500 }
+th,td { font-size:13px; padding:15px 10px }
+th { padding-block:12px }
 th:first-child,td:first-child { padding-left:24px }
-@media(max-width:970px) {
+th:last-child,td:last-child { padding-right:24px; text-align:right }
+.subject a { color:var(--ink); font-size:14px; font-weight:700; white-space:normal; overflow-wrap:anywhere }
+.subject a:hover { color:var(--blue) }
+.subject,.author { max-width:14vw; overflow-wrap:anywhere; white-space:normal }
+.author .avatar { width:26px; height:26px; font-size:12px; margin-right:8px; vertical-align:middle; background:#eaf4f4 }
+.points strong { font-size:17px; font-weight:800 }
+.dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; background:#3982b8 }
+.dot.COMPLETED { background:#18af8d }
+.dot.FAILED { background:#dc5867 }
+.dot.PARTIAL { background:#e9a441 }
+.detail a { display:inline-flex; align-items:center; gap:4px }
+tr:last-child td { border:0 }
+@media(max-width:1180px) {
+  .time { white-space:normal; width:104px; line-height:1.45 }
+}
+@media(max-width:880px),(min-width:961px) and (max-width:1080px) {
   table,tbody { display:block }
   thead { display:none }
-  tr { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:18px; border-bottom:1px solid var(--line) }
-  td,td:first-child { padding:0; border:0 }
-  td:nth-child(even),td.detail { text-align:right }
-  td::before { content:attr(data-label); color:var(--muted); font-size:13px; margin-right:6px }
-  td:not([data-label])::before { display:none }
-  td.time { grid-column:1; text-align:left }
-  td.detail { grid-column:2 }
+  tr { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:18px; align-items:center; border-bottom:1px solid var(--line) }
+  td,td:first-child,td:last-child { padding:0; border:0 }
+  .subject,.author { max-width:100% }
+  .subject { grid-column:1/3 }
+  .author { grid-column:1; grid-row:2 }
+  .points { grid-row:1; grid-column:3; text-align:right }
+  .points strong { font-size:20px }
+  .verdict { grid-column:2; justify-self:end }
+  .state { grid-column:3; justify-self:end }
+  .source { grid-column:2; grid-row:3; justify-self:end }
+  .time { grid-column:1; grid-row:3; width:auto; font-size:12px }
+  .detail { grid-column:3; grid-row:3 }
 }
-@media(max-width:600px) {
-  .filter { grid-template-columns:1fr 1fr; gap:12px }
-  .more { grid-template-columns:1fr }
+@media(max-width:690px) {
+  .filter { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px }
+  .filter .field-icon,.filter > input[type=search] { grid-column:1/-1 }
+  .filter button { grid-column:1/-1 }
+  .more { grid-template-columns:minmax(0,1fr) }
+  .stack > .between { align-items:start; gap:8px; flex-wrap:nowrap }
+  .stack > .between > button { flex:none; padding:7px 10px }
+  .author .avatar { display:none }
+  .verdict { justify-self:start }
+  tr:not(:has(.author)) .verdict { grid-column:1; grid-row:2 }
+  .panel-head { gap:12px }
+  .panel-head .between { gap:6px }
+  tr { padding:15px; gap:9px 6px }
+  .time { font-size:11px }
 }
 </style>

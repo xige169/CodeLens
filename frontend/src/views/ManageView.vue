@@ -105,7 +105,7 @@ async function save(toggle = false) {
       }
       problem.revision++
       original.value = JSON.stringify(draft)
-      success.value = '已保存，当前版本为 ' + problem.revision
+      success.value = '已保存，题目已更新'
     }
   } catch (e) {
     failure.value = message(e)
@@ -127,7 +127,7 @@ async function save(toggle = false) {
         <h1>{{ data.problem?.title || '新建题目' }}</h1>
         <template v-if="data.problem">
           <span class="badge" :class="{good:published}">{{ stages[data.problem.status] }}</span>
-          <span class="muted">#{{ id }} · 版本 {{ data.problem.revision }}</span>
+
         </template>
       </div>
       <div v-if="data.problem" class="row">
@@ -185,7 +185,7 @@ async function save(toggle = false) {
             <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack">
               <div class="between">
                 <div class="row">
-                  <strong>用例 {{ index+1 }}</strong>
+                  <strong>{{ item.feature || (item.visible ? '公开测试' : '隐藏测试') }}</strong>
                   <select v-model="item.kind" aria-label="用例类别">
                     <option v-for="k in ['NORMAL','BOUNDARY']" :key="k" :value="k">{{ kindName(k) }}</option>
                   </select>
@@ -216,6 +216,8 @@ async function save(toggle = false) {
 <style scoped>
 fieldset { border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
-.test { background:#f7f9fc; border:1px solid var(--line); border-radius:12px; padding:18px }
+.test strong { max-width:280px }
+form > .row:last-child { position:sticky; bottom:0; background:#ffffffef; padding:12px 0; border-top:1px solid var(--line); z-index:2 }
+.test { background:#f5f9f9; border:1px solid var(--line); border-radius:12px; padding:18px }
 @media(min-width:760px) { .limits { grid-template-columns:repeat(3,1fr) } }
 </style>

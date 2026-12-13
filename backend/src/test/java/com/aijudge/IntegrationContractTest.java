@@ -50,7 +50,7 @@ class IntegrationContractTest {
 
     private Entry round(long id, String status, String judge, String llm, BigDecimal total) {
         return new Entry(id,2,3,4,5,6L,"RULE_LLM",status,judge,llm,total!=null,total,
-                status.equals("COMPLETED"),"1.0","1.0",null,null,null,"WA");
+                status.equals("COMPLETED"),"1.0","1.0",null,null,null,"WA","求和","student");
     }
 
     @Test

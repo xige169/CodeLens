@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref, computed } from 'vue'
+import { Search } from '@lucide/vue'
 import { request, useLoad } from '../api'
 import { dimensions } from '../format'
 import type { Dictionary, Standards } from '../types'
@@ -11,13 +13,18 @@ const { data, error, retry } = useLoad(async signal => {
   ])
   return { rules, dictionary }
 })
+const search = ref('')
+const categories = computed(() => Object.entries(data.value?.dictionary.categories ?? {}).filter(([key,group]) =>
+  [key, group.name, ...Object.keys(group.subtypes), ...Object.values(group.subtypes)]
+    .some(value => value.toLowerCase().includes(search.value.trim().toLowerCase()))))
 </script>
 
 <template>
   <LoadState v-if="!data" :error="error" @retry="retry" />
   <div v-else class="stack">
-    <div class="row"><h1>评分标准</h1><span class="badge blue">版本 {{ data.rules.version }}</span></div>
+    <h1>评分标准</h1>
     <section class="panel pad stack">
+      <h2>成绩构成</h2>
       <div class="weights">
         <span v-for="(_,key) in dimensions" :key="key" :style="{flex:data.rules.weights[key]}">{{ data.rules.weights[key] }}%</span>
       </div>
@@ -29,29 +36,42 @@ const { data, error, retry } = useLoad(async signal => {
       <p class="notice">普通和边界用例按各自通过率独立计分。编译失败时{{ data.rules.compileFailure }}。错误诊断独立展示，不额外扣分。</p>
     </section>
     <section class="panel stack pad">
-      <h2>错误分类 · 版本 {{ data.dictionary.version }}</h2>
+      <div class="between">
+        <h2>错误分类</h2>
+        <label class="field-icon"><Search /><input v-model="search" type="search" placeholder="搜索错误名称" aria-label="搜索错误名称"></label>
+      </div>
       <p class="muted">每份报告区分主错误、附加错误和潜在问题。模型自评置信度仅供参考。</p>
-      <details v-for="(group,category) in data.dictionary.categories" :key="category">
-        <summary>{{ group.name }} <small>{{ category }}</small></summary>
+      <p v-if="!categories.length" class="empty">未找到匹配的错误类型</p>
+      <div class="groups">
+      <details v-for="[category,group] in categories" :key="category" :open="!!search.trim()">
+        <summary>{{ group.name }}</summary>
         <div>
           <div v-for="(name,key) in group.subtypes" :key="key" class="between">
             <span>{{ name }}</span><code>{{ key }}</code>
           </div>
         </div>
       </details>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.weights { display:flex; overflow:hidden; border-radius:8px; font-size:13px; font-weight:700; text-align:center; color:white }
-.weights span { padding:10px 0; background:var(--blue) }
-.weights span:nth-child(2) { background:#07815f }
-.weights span:nth-child(3) { background:#7351cc }
-.weights span:nth-child(4) { background:#af6104 }
-.criterion { display:flex; flex-wrap:wrap; gap:6px 24px }
-.criterion h3 { width:160px }
-.criterion p { flex:1 1 60%; color:#4f607f }
-.between { padding:10px 6px; border-top:1px solid var(--line); gap:4px }
-code { color:var(--muted); overflow-wrap:anywhere }
+.weights { display:flex; overflow:hidden; border-radius:11px; font-size:14px; font-weight:700; text-align:center; color:white; gap:3px }
+.weights span { padding:13px 0; background:linear-gradient(110deg,#068975,#147b71); animation:grow .65s ease-out }
+@keyframes grow { from { flex-basis:0; flex-grow:1 } }
+.weights span:nth-child(2) { background:#3074b4 }
+.weights span:nth-child(3) { background:#7159b7 }
+.weights span:nth-child(4) { background:#ae601c }
+.criterion { display:flex; flex-wrap:wrap; gap:6px 24px; align-items:baseline }
+.criterion h3 { width:182px }
+.criterion h3:before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--blue); margin-right:10px }
+.criterion:nth-child(4) h3:before { background:#3074b4 }
+.criterion:nth-child(5) h3:before { background:#7159b7 }
+.criterion:nth-child(6) h3:before { background:#ae601c }
+.criterion p { flex:1 1 60%; color:#506571 }
+.groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:12px; align-items:start }
+details[open] { border-color:#a8ddd6; background:#f7fffc }
+details .between { padding:10px 6px; border-top:1px solid var(--line); gap:4px }
+code { color:var(--muted); overflow-wrap:anywhere; font-size:12px }
 </style>

@@ -52,6 +52,8 @@ export interface Options extends Modes {
 }
 export interface Ticket { evaluationId: number, submissionId: number }
 export interface HistoryRow extends Modes {
+  problemTitle: string
+  studentName: string
   id: number
   submissionId?: number
   evaluationId?: number
@@ -86,6 +88,7 @@ export interface Diagnosis {
   location: { startLine: number, endLine: number } | null
   reason: string
   evidence: string[]
+  caseIds: number[]
   suggestion: string
   confidence: number | null
   verificationStatus: 'CONFIRMED' | 'POTENTIAL'
