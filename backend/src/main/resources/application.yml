@@ -11,6 +11,8 @@ spring:
     url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/ai_judge?characterEncoding=utf8&connectionTimeZone=Asia/Shanghai}
     username: ${DB_USER:ai_judge}
     password: ${DB_PASSWORD:}
+    hikari:
+      connection-timeout: ${DB_CONNECT_TIMEOUT_MS:4000}
   sql.init.mode: always
 mybatis:
   mapper-locations: classpath:mapper/*.xml

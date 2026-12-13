@@ -73,7 +73,7 @@ api.once('exit', code => {
 const isRunning = () => !launchFailed && api.exitCode === null && !api.signalCode
 
 async function start() {
-  if (!await waitForBackend(backend + '/api/v1/auth/csrf', { isRunning, timeoutMs: startupTimeoutMs })) {
+  if (!await waitForBackend(backend + '/api/v1/health/ready', { isRunning, timeoutMs: startupTimeoutMs })) {
     if (!process.exitCode) process.exitCode = 1
     return
   }
