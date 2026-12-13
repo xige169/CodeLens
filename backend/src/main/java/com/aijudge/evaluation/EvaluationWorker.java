@@ -30,6 +30,9 @@ public class EvaluationWorker {
     private final ModelSettings models;
     private final Settings settings;
     private volatile boolean ready;
+    // Only the fixed-delay worker touches this ID. Preserve it across a DB outage,
+    // even if the connection dropped before the claim/commit acknowledgement.
+    private Long unresolved;
 
     public EvaluationWorker(Records db, JsonMapper json, DockerJudgeExecutor docker, MockJudgeExecutor mock,
                             Settings settings, ModelSettings models, Standards standards, Diagnosis diagnosis,
@@ -54,8 +57,20 @@ public class EvaluationWorker {
     @Scheduled(fixedDelay=300)
     public void processNext() {
         if (!ready) return;
+        if (unresolved!=null) {
+            // Never replay a possibly billed call. A rolled-back claim is still PENDING;
+            // a committed report is already terminal. finish only matches active rows.
+            db.finish(unresolved,"FAILED",null,false,"评测处理被中断，请核对结果后重试");
+            unresolved=null;
+        }
         Long id=db.next();
-        if (id==null || db.claim(id)==0) return;
+        if (id==null) return;
+        unresolved=id;
+        if (db.claim(id)!=0) processClaimed(id);
+        unresolved=null;
+    }
+
+    private void processClaimed(long id) {
         try {
             var e=db.entry(id);
             var submission=db.submission(e.submissionId());

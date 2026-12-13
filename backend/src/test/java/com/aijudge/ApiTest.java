@@ -3,6 +3,10 @@ package com.aijudge;
 import java.net.*;
 import java.net.http.*;
 import java.util.*;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import com.aijudge.submission.Records;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -15,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class ApiTest {
     @LocalServerPort int port;
+    @Autowired Records records;
     static final JsonMapper json = JsonMapper.builder().build();
 
     class Browser {
@@ -57,11 +62,18 @@ class ApiTest {
         String base="http://127.0.0.1:"+server.getAddress().getPort()+"/v1";
         String secret="test-private-"+UUID.randomUUID();
         var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var evaluating=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
         server.createContext("/v1/chat/completions", exchange -> {
             var body=json.readTree(exchange.getRequestBody().readAllBytes());
             boolean valid=("Bearer "+secret).equals(exchange.getRequestHeaders().getFirst("Authorization"))
                     && "test-chat".equals(body.path("model").asString());
-            if (valid) calls.incrementAndGet();
+            // Hold the first evaluation (after two configuration checks) inside the local stub.
+            if (valid && calls.incrementAndGet()==3) {
+                evaluating.countDown();
+                try { release.await(10,TimeUnit.SECONDS); }
+                catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+            }
             var bytes=json.writeValueAsBytes(Map.of("choices",List.of(Map.of(
                     "finish_reason","stop","message",Map.of("content","{\"ok\":true}")))));
             exchange.sendResponseHeaders(valid ? 200 : 401,bytes.length);
@@ -104,9 +116,20 @@ class ApiTest {
             var submission=new HashMap<String,Object>(Map.of("problemId",pid,"sourceCode",opts.at("/examples/0/sourceCode").asString()));
             student.call(409,"POST","/submissions",submission);
             submission.put("allowOnline",true);
-            long id=student.call(202,"POST","/submissions",submission).path("evaluationId").asLong();
+            var ticket=student.call(202,"POST","/submissions",submission);
+            long id=ticket.path("evaluationId").asLong();
+            String repeats="/submissions/"+ticket.path("submissionId").asLong()+"/evaluations";
+            try {
+                assertThat(evaluating.await(10,TimeUnit.SECONDS)).isTrue();
+                teacher.call(409,"POST",repeats,null);
+                assertThat(teacher.get(repeats).path("total").asLong()).isOne();
+            } finally {
+                release.countDown();
+            }
             assertThat(awaitResult(student,id).path("status").asString()).isEqualTo("PARTIAL");
-            assertThat(calls.get()).isEqualTo(3);
+            long repeat=teacher.call(202,"POST",repeats,null).path("evaluationId").asLong();
+            assertThat(awaitResult(student,repeat).path("status").asString()).isEqualTo("PARTIAL");
+            assertThat(calls.get()).isEqualTo(4);
         } finally {
             server.stop(0);
             var reset=teacher.call(200,"PUT",path,Map.of("revision",teacher.get(path).path("revision").asLong(),"mode","MOCK"));
@@ -197,6 +220,9 @@ class ApiTest {
                 var repeat = teacher.call(202,"POST","/submissions/"+submitted.path("submissionId").asLong()+"/evaluations",null);
                 long next = repeat.path("evaluationId").asLong();
                 awaitResult(student,next);
+                // Late callbacks and lost commit acknowledgements must not change a report.
+                records.running(id);
+                records.finish(id,"FAILED",null,false,"late failure");
                 assertThat(student.get(path)).isEqualTo(summary);
                 assertThat(student.get("/integrations/evaluations/"+next).path("evaluationId").asLong()).isEqualTo(next);
             }

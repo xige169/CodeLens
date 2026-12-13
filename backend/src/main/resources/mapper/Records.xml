@@ -29,7 +29,7 @@
   <select id="next" resultType="long">SELECT MIN(id) FROM evaluation WHERE status='PENDING'</select>
   <update id="claim">UPDATE evaluation SET status=CASE WHEN judge_id IS NULL THEN 'COMPILING' ELSE 'EVALUATING' END
     WHERE id=#{id} AND status='PENDING'</update>
-  <update id="running">UPDATE evaluation SET status='RUNNING' WHERE id=#{id}</update>
+  <update id="running">UPDATE evaluation SET status='RUNNING' WHERE id=#{id} AND status='COMPILING'</update>
   <update id="interrupted">
     UPDATE evaluation SET status='FAILED',failure='评测因服务重启中断',finished_at=CURRENT_TIMESTAMP(6)
     WHERE status IN ('COMPILING','RUNNING','EVALUATING')
@@ -42,7 +42,7 @@
     INSERT INTO judge_case_result(judge_id,case_id,verdict,actual_output,elapsed_ms,memory_kb)
     VALUES (#{judgeId},#{trial.caseId},#{trial.verdict},#{trial.actualOutput},#{trial.elapsedMs},#{trial.memoryKb})
   </insert>
-  <update id="attach">UPDATE evaluation SET judge_id=#{judgeId},status='EVALUATING' WHERE id=#{id}</update>
+  <update id="attach">UPDATE evaluation SET judge_id=#{judgeId},status='EVALUATING' WHERE id=#{id} AND status IN ('COMPILING','RUNNING')</update>
   <insert id="dimension">
     INSERT INTO evaluation_dimension(evaluation_id,dimension,score,maximum,basis)
     VALUES (#{id},#{name},#{score},#{maximum},#{basis})
@@ -60,7 +60,8 @@
   </insert>
   <update id="finish">
     UPDATE evaluation SET status=#{status},score_valid=(#{total} IS NOT NULL),total_score=#{total},
-      diagnostic_valid=#{diagnosed},failure=#{failure},finished_at=CURRENT_TIMESTAMP(6) WHERE id=#{id}
+      diagnostic_valid=#{diagnosed},failure=#{failure},finished_at=CURRENT_TIMESTAMP(6)
+    WHERE id=#{id} AND status IN ('COMPILING','RUNNING','EVALUATING')
   </update>
   <sql id="filter">
     <if test="student != null">AND s.student_id=#{student}</if>

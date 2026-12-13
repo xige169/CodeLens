@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS evaluation (
   failure VARCHAR(200),
   created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   finished_at DATETIME(6),
+  INDEX idx_evaluation_queue (status,id),
   FOREIGN KEY (submission_id) REFERENCES submission(id),
   FOREIGN KEY (judge_id) REFERENCES judge_result(id)
 );
