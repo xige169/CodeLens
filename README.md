@@ -26,6 +26,7 @@ CodeLens/
 ```
 
 [系统交付与测试记录](docs/delivery.md) · [外部接入与独立演示](docs/integration.md)
+· [内部部署与上线前检查](docs/deployment.md)
 
 ## 快速启动
 

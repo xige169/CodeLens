@@ -61,7 +61,7 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$verification_dir"' EXIT
           ready=0
           for attempt in {1..180}; do
-            if curl --fail --silent --max-time 1 http://127.0.0.1:18184/api/v1/auth/csrf >/dev/null; then
+            if curl --fail --silent --max-time 1 http://127.0.0.1:18184/api/v1/health/ready >/dev/null; then
               ready=1
               break
             fi

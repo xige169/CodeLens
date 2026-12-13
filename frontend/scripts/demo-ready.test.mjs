@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { waitForBackend } from './demo-ready.mjs'
 
-const endpoint = 'http://127.0.0.1:8080/api/v1/auth/csrf'
+const endpoint = 'http://127.0.0.1:8080/api/v1/health/ready'
 const clock = () => {
   let ms = 0
   return { now: () => ms, sleep: async duration => { ms += duration } }

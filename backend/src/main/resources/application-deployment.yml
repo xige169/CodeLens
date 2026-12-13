@@ -1,0 +1,14 @@
+# Opt-in profile for deployment behind a trusted, same-origin HTTPS reverse proxy.
+app:
+  seed: false
+  judge-mode: ${JUDGE_MODE:MOCK}
+server:
+  servlet:
+    session:
+      cookie:
+        secure: true
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
