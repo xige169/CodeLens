@@ -55,6 +55,15 @@ class ModelTest {
             var tags=report.tags(student,entry,result.tags());
             assertThat(tags.toString()).doesNotContain("secret-reference");
             assertThat(report.feedback(student,entry,tags,feedback).toString()).doesNotContain("secret-reference");
+            var blankAdvice = new Feedback("ok",List.of(),List.of("valid","  "));
+            body.set(json.writeValueAsString(new Review(marks,List.of(issue),blankAdvice)));
+            var badFeedback = evaluator.evaluate(snapshot,"return 0;",run);
+            assertThat(badFeedback.call().status()).isEqualTo("INVALID_RESPONSE");
+            assertThat(badFeedback.review()).isNull();
+            assertThat(badFeedback.scores().total()).isNull();
+            assertThat(badFeedback.scores().boundary()).isEqualByComparingTo("20");
+            assertThat(badFeedback.tags().getFirst().category()).isEqualTo("UNKNOWN_ERROR");
+
             marks.put("algorithm",new Mark(9,"invalid"));
             body.set(json.writeValueAsString(review));
             var invalid=evaluator.evaluate(snapshot,"return 0;",run);

@@ -21,7 +21,7 @@ const links = [
 restore().finally(() => ready.value = true)
 
 async function signOut() {
-  if (!confirm('确定退出登录？未保存的编辑内容将丢失。')) return
+  if (!confirm('确定退出登录？未保存的编辑内容将丢失。' + (teacher.value ? '' : '本标签页的代码草稿也会清除。'))) return
   busy.value = true
   try {
     await logout()

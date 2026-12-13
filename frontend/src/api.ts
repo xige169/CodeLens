@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, watch } from 'vue'
+import { clearDrafts } from './drafts'
 import type { User } from './types'
 
 export const user = shallowRef<User>()
@@ -67,7 +68,9 @@ export async function login(username: string, password: string, register: boolea
 }
 
 export async function logout() {
+  const owner = user.value
   await request('/auth/logout', 'POST')
+  if (owner) clearDrafts(owner.id)
   clearSession()
 }
 
