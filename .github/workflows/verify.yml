@@ -28,6 +28,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
       - run: ./backend/mvnw -B -ntp -f backend/pom.xml test
+      - run: python3 -m unittest discover -s integration -v
 
   browser:
     name: Vue build and browser workflows (Mock Judge)
@@ -50,7 +51,12 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium
+      - run: node --test scripts/demo-ready.test.mjs
         working-directory: frontend
+      # The GitHub Ubuntu x64 image already includes Chrome and its dependencies.
+      - run: google-chrome --version
       - run: npm run test:e2e
         working-directory: frontend
+        env:
+          CODELENS_TEST_CLI: 'true'
+          PLAYWRIGHT_CHANNEL: chrome

@@ -1,12 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
 
 async function workspace(page: Page) {
-  const session = { id: 1, revision: 1, accepted: false }
+  const session = { id: 1, revision: 1, accepted: false, signedIn: true }
+  const student = () => ({ id: session.id, role: 'STUDENT', username: 'student' })
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname
-    if (path.endsWith('/auth/me')) return route.fulfill({ json: { id: session.id, role: 'STUDENT', username: 'student' } })
+    if (path.endsWith('/auth/me')) return session.signedIn
+      ? route.fulfill({ json: student() })
+      : route.fulfill({ status: 401 })
     if (path.endsWith('/auth/csrf')) return route.fulfill({ json: { token: 'fixture' } })
-    if (path.endsWith('/auth/logout')) return route.fulfill({ status: 204 })
+    if (path.endsWith('/auth/logout')) {
+      session.signedIn = false
+      return route.fulfill({ status: 204 })
+    }
+    if (path.endsWith('/auth/login')) {
+      session.signedIn = true
+      return route.fulfill({ json: student() })
+    }
     if (path.endsWith('/samples')) return route.fulfill({ json: [] })
     if (path.endsWith('/submission-options')) return route.fulfill({ json: { judgeMode: 'DOCKER', llmMode: 'MOCK', examples: [] } })
     if (path.endsWith('/submissions/5')) return route.fulfill({ json: { id: 5, sourceCode: '// original', problem: { id: 1, revision: 1 } } })
@@ -74,7 +84,10 @@ test('主动退出清除本人草稿', async ({ page }) => {
   page.once('dialog', dialog => dialog.accept())
   await page.getByLabel('退出登录').click()
   await expect(page.getByText('欢迎回来')).toBeVisible()
-  await page.reload()
+  await page.getByLabel('用户名').fill('student')
+  await page.locator('input[type=password]').fill('synthetic-test-password')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(page.getByLabel('退出登录')).toBeVisible()
   await page.goto('/#/problems/1')
   await expect(editor).toContainText('include')
   await expect(editor).not.toContainText('// draft')

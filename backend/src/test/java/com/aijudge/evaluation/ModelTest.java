@@ -27,15 +27,16 @@ class ModelTest {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var request=new AtomicReference<String>();
         var body=new AtomicReference<String>();
+        var finish=new AtomicReference<>("stop");
         server.createContext("/v1/chat/completions",x -> {
             request.set(new String(x.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
-            byte[] response=json.writeValueAsBytes(Map.of("choices",List.of(Map.of("message",Map.of("content",body.get())))));
+            byte[] response=json.writeValueAsBytes(Map.of("choices",List.of(Map.of("finish_reason",finish.get(),"message",Map.of("content",body.get())))));
             x.sendResponseHeaders(200,response.length);
             try (var out=x.getResponseBody()) { out.write(response); }
         });
         server.start();
         var online=new OpenAiCompatibleClient("http://127.0.0.1:"+server.getAddress().getPort()+"/v1","local-key");
-        var evaluator=new HybridEvaluator(standards,new Diagnosis(standards),online,"test-model",json);
+        var evaluator=new HybridEvaluator(standards,new Diagnosis(standards),online,new ChatProtocol("test-model",false),json);
         var feedback=new Feedback("secret-reference",List.of("secret-reference"),List.of("secret-reference"));
         var marks=new HashMap<String,Mark>();
         Standards.METRICS.forEach((k,v) -> marks.put(k,new Mark(v.max(),"secret-reference")));
@@ -55,6 +56,13 @@ class ModelTest {
             var tags=report.tags(student,entry,result.tags());
             assertThat(tags.toString()).doesNotContain("secret-reference");
             assertThat(report.feedback(student,entry,tags,feedback).toString()).doesNotContain("secret-reference");
+            finish.set("length");
+            var truncated=evaluator.evaluate(snapshot,"return 0;",run);
+            assertThat(truncated.call().status()).isEqualTo("INVALID_RESPONSE");
+            assertThat(truncated.review()).isNull();
+            assertThat(truncated.scores().total()).isNull();
+            assertThat(truncated.scores().boundary()).isEqualByComparingTo("20");
+            finish.set("stop");
             var blankAdvice = new Feedback("ok",List.of(),List.of("valid","  "));
             body.set(json.writeValueAsString(new Review(marks,List.of(issue),blankAdvice)));
             var badFeedback = evaluator.evaluate(snapshot,"return 0;",run);

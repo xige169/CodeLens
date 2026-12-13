@@ -62,7 +62,8 @@ class ApiTest {
             boolean valid=("Bearer "+secret).equals(exchange.getRequestHeaders().getFirst("Authorization"))
                     && "test-chat".equals(body.path("model").asString());
             if (valid) calls.incrementAndGet();
-            var bytes=json.writeValueAsBytes(Map.of("choices",List.of(Map.of("message",Map.of("content","{}")))));
+            var bytes=json.writeValueAsBytes(Map.of("choices",List.of(Map.of(
+                    "finish_reason","stop","message",Map.of("content","{\"ok\":true}")))));
             exchange.sendResponseHeaders(valid ? 200 : 401,bytes.length);
             try (var out=exchange.getResponseBody()) { out.write(bytes); }
         });

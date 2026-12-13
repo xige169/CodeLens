@@ -1,0 +1,76 @@
+name: Verify DeepSeek evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      judge_mode:
+        description: C++ execution mode (DOCKER is the full end-to-end verification)
+        default: DOCKER
+        required: true
+        type: choice
+        options: [DOCKER, MOCK]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: One online evaluation (disposable stack)
+    # Never attach the secret to code from a pull request or another branch.
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Start isolated server and evaluate one authored C++ sample
+        env:
+          CODELENS_DEEPSEEK_SMOKE_KEY: ${{ secrets.CODELENS_DEEPSEEK_SMOKE_KEY }}
+          CODELENS_SMOKE_JUDGE_MODE: ${{ inputs.judge_mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${CODELENS_DEEPSEEK_SMOKE_KEY:-}" ]]; then
+            echo "Configure the CODELENS_DEEPSEEK_SMOKE_KEY Actions secret before running this workflow."
+            exit 1
+          fi
+          # Keep the API key out of the Maven/server environment; only the Python
+          # HTTPS-provider setup request through loopback consumes it.
+          smoke_key="$CODELENS_DEEPSEEK_SMOKE_KEY"
+          unset CODELENS_DEEPSEEK_SMOKE_KEY
+          case "$CODELENS_SMOKE_JUDGE_MODE" in
+            DOCKER) docker build -t ai-judge-cpp:1 ./docker ;;
+            MOCK) ;;
+            *) echo "Unexpected judge mode."; exit 1 ;;
+          esac
+          teacher_password="$(openssl rand -hex 24)"
+          verification_dir="$(mktemp -d)"
+          cd backend
+          APP_TEACHER_PASSWORD="$teacher_password" APP_MODEL_KEY_FILE="$verification_dir/model.key" \
+            APP_JUDGE_MODE="$CODELENS_SMOKE_JUDGE_MODE" APP_SEED=true SPRING_PROFILES_ACTIVE=test TEST_DB_URL='' \
+            SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18184 \
+            ./mvnw -B -ntp spring-boot:test-run >"$verification_dir/application.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$verification_dir"' EXIT
+          ready=0
+          for attempt in {1..180}; do
+            if curl --fail --silent --max-time 1 http://127.0.0.1:18184/api/v1/auth/csrf >/dev/null; then
+              ready=1
+              break
+            fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          if [[ "$ready" != 1 ]]; then
+            echo "The isolated CodeLens server failed to start; check the ordinary Verify CodeLens workflow."
+            exit 1
+          fi
+          CODELENS_TEST_TEACHER_PASSWORD="$teacher_password" CODELENS_DEEPSEEK_SMOKE_KEY="$smoke_key" \
+            python3 ../integration/smoke_deepseek.py

@@ -5,6 +5,7 @@ import com.aijudge.judge.*;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.LlmClient.*;
 import com.aijudge.llm.OpenAiCompatibleClient;
+import com.aijudge.llm.ChatProtocol;
 import com.aijudge.problem.Problem;
 import com.aijudge.testcase.TestCase;
 import java.io.*;
@@ -33,7 +34,7 @@ public final class ExperimentWorker {
     private final SourceEvaluator blind;
     private final HybridEvaluator hybrid;
     private final Mode mode;
-    private final String model;
+    private final ChatProtocol protocol;
     private final String endpoint;
     private final JdbcTemplate audit;
 
@@ -44,8 +45,9 @@ public final class ExperimentWorker {
         SourceEvaluator.Chat chat;
         if (mode == Mode.ONLINE) {
             if (!"ONLINE".equals(required("LLM_MODE"))) throw new IllegalArgumentException("需显式设置 LLM_MODE=ONLINE");
-            model = required("LLM_MODEL");
+            String model = required("LLM_MODEL");
             String base = required("LLM_BASE_URL");
+            protocol = ChatProtocol.forEndpoint(base,model);
             endpoint = Fixtures.hash(base);
             chat = new OpenAiCompatibleClient(base,required("LLM_API_KEY"))::chat;
             String db = required("EXPERIMENT_DB_URL");
@@ -54,13 +56,13 @@ public final class ExperimentWorker {
             new ResourceDatabasePopulator(new ClassPathResource("experiment.sql")).execute(source);
             audit = new JdbcTemplate(source);
         } else {
-            model = mode == Mode.REHEARSAL ? "protocol-fixture" : "none";
+            protocol = new ChatProtocol(mode == Mode.REHEARSAL ? "protocol-fixture" : "none",false);
             endpoint = "";
             chat = this::fixture;
             audit = null;
         }
-        blind = new SourceEvaluator(standards,json,chat,model);
-        hybrid = new HybridEvaluator(standards,diagnosis,r -> chat.complete(r.body()),model,json);
+        blind = new SourceEvaluator(standards,json,chat,protocol);
+        hybrid = new HybridEvaluator(standards,diagnosis,r -> chat.complete(r.body()),protocol,json);
     }
 
     private static String required(String key) {
@@ -72,7 +74,7 @@ public final class ExperimentWorker {
     Map<String,Object> configuration() {
         var rules = new HashMap<>(standards.rubric());
         rules.put("categories",standards.categories);
-        return Map.of("mode",mode, "model",model, "endpointSha256",endpoint, "temperature",0,
+        return Map.of("mode",mode, "model",protocol.model(), "disableThinking",protocol.disableThinking(), "endpointSha256",endpoint, "temperature",0,
                 "standards",rules, "promptVersion",Standards.PROMPT, "hybridPromptSha256",Fixtures.hash(standards.prompt),
                 "sourcePromptSha256",Fixtures.hash(blind.prompt));
     }

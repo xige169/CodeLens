@@ -15,14 +15,14 @@ public class HybridEvaluator {
     private final Diagnosis diagnosis;
     private final LlmClient client;
     private final JsonMapper json;
-    private final String model;
+    private final ChatProtocol protocol;
 
-    HybridEvaluator(Standards standards, Diagnosis diagnosis, LlmClient client, String model, JsonMapper json) {
+    HybridEvaluator(Standards standards, Diagnosis diagnosis, LlmClient client, ChatProtocol protocol, JsonMapper json) {
         this.standards=standards;
         this.diagnosis=diagnosis;
         this.json=json;
         this.client=client;
-        this.model=model;
+        this.protocol=protocol;
     }
 
     public Outcome evaluate(Snapshot snapshot, String code, Result result) {
@@ -47,10 +47,9 @@ public class HybridEvaluator {
         var payload = Map.of("problem",snapshot.problem().view(),"reference",snapshot.problem().referenceCode(),
                 "source",code,"compileLog",result.compileLog(),"verdict",result.verdict(),"cases",evidence,
                 "summary",result.summary(),"standards",standards.rubric(),"categories",standards.categories());
-        String body = json.writeValueAsString(Map.of("model",model,"temperature",0,
-                "response_format",Map.of("type","json_object"),"messages",List.of(
-                        Map.of("role","system","content",standards.prompt),
-                        Map.of("role","user","content",json.writeValueAsString(payload)))));
+        String body = protocol.request(json,List.of(
+                Map.of("role","system","content",standards.prompt),
+                Map.of("role","user","content",json.writeValueAsString(payload))));
         long start = System.nanoTime();
         String raw = null, status = "CALL_FAILED";
         Review review = null;
@@ -64,7 +63,7 @@ public class HybridEvaluator {
                 throw new IllegalArgumentException();
             }
             status="INVALID_RESPONSE";
-            String content = json.readTree(raw).path("choices").path(0).path("message").path("content").asString();
+            String content = ChatProtocol.content(json,raw);
             Review candidate = json.readerFor(Review.class).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                     .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT).readValue(content);
@@ -83,7 +82,7 @@ public class HybridEvaluator {
             tags=result.verdict().equals("AC") ? List.of() : diagnosis.classify(code,result,List.of());
         }
         return new Outcome(Scoring.score(result.summary(),ce,logic,quality),review,tags,
-                new Call(model,body,raw,(System.nanoTime()-start)/1_000_000,status));
+                new Call(protocol.model(),body,raw,(System.nanoTime()-start)/1_000_000,status));
     }
 
     private static boolean validFeedbackItems(List<String> items) {

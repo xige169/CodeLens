@@ -2,6 +2,7 @@ package com.aijudge.evaluation;
 
 import com.aijudge.evaluation.ExperimentWorker.*;
 import com.aijudge.judge.JudgeExecutor.Trial;
+import com.aijudge.llm.ChatProtocol;
 import com.aijudge.llm.LlmClient.*;
 import com.aijudge.problem.Problem;
 import com.aijudge.testcase.TestCase;
@@ -33,7 +34,7 @@ class ExperimentWorkerTest {
             request.set(body);
             return new Response(200,json.writeValueAsString(Map.of("choices",List.of(
                     Map.of("message",Map.of("content",json.writeValueAsString(prediction)))))));
-        },"local");
+        },new ChatProtocol("local",false));
     }
 
     @Test

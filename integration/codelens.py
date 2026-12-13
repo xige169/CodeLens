@@ -36,9 +36,15 @@ class CodeLens:
             return json.load(response)
 
     def post(self, path, payload=None):
+        return self._mutate("POST", path, payload)
+
+    def put(self, path, payload):
+        return self._mutate("PUT", path, payload)
+
+    def _mutate(self, method, path, payload):
         # Login rotates the session and invalidates the previous token.
         token = self.get("/auth/csrf")["token"]
-        request = Request(self.base + path, method="POST",
+        request = Request(self.base + path, method=method,
                           data=json.dumps(payload).encode() if payload is not None else None,
                           headers={"Content-Type": "application/json", "X-CSRF-TOKEN": token})
         with self.http.open(request, timeout=15) as response:
@@ -96,6 +102,46 @@ class CodeLens:
             time.sleep(min(0.5, max(0, deadline - time.monotonic())))
         raise TimeoutError(f"等待超时，可用 result {evaluation_id} 继续查询")
 
+    def verify_model(self, online, timeout=180):
+        """Check a single authored seed case. Never retry the POST."""
+        fixture_path = Path(__file__).resolve().parents[1] / "backend/src/main/resources/mock/fixtures.json"
+        fixtures = json.loads(fixture_path.read_bytes())
+        fixture = next(item for item in fixtures if item["code"] == "MAX")
+        seed = next(example for example in fixture["examples"] if example["kind"] == "AC")
+        problems = [item for item in self.problems(fixture["title"]) if item["title"] == fixture["title"]]
+        if len(problems) != 1 or problems[0]["revision"] != 2:
+            raise ValueError("验收需要独立环境中未经修改的「最大元素」预置题")
+        problem = problems[0]
+        path = f"/problems/{problem['id']}/submission-options"
+        options = self.get(path)
+        expected_model_mode = "ONLINE" if online else "MOCK"
+        if options["llmMode"] != expected_model_mode:
+            raise ValueError(f"模型模式不是 {expected_model_mode}，未提交")
+        if options["judgeMode"] not in ("MOCK", "DOCKER"):
+            raise ValueError("未知判题模式，未提交")
+        ticket = self.submit(problem["id"], problem["revision"], seed["source"], allow_online=online)
+        evaluation_id = ticket["evaluationId"]
+        print(f"已受理验收 #{evaluation_id}；失败或超时不要自动重提", file=sys.stderr)
+        report = self.wait(evaluation_id, timeout)
+        if (report["status"], report["verdict"], report["llmMode"], report["scoreValid"]) != (
+                "COMPLETED", "AC", expected_model_mode, True):
+            raise ValueError(f"验收 #{evaluation_id} 未通过（{report['status']} / {report['verdict']} / "
+                             f"{report['llmMode']}）；请查看该轮报告")
+        if (report["judgeMode"] != options["judgeMode"] or
+                report["simulated"] != (not online or options["judgeMode"] == "MOCK")):
+            raise ValueError(f"验收 #{evaluation_id} 的判题来源标记不一致")
+        scores = report["scores"]
+        if scores.get("correctness") != 50 or scores.get("boundary") != 20:
+            raise ValueError(f"验收 #{evaluation_id} 未取得预期规则分 50/20")
+        if any(type(scores.get(key)) not in (int, float) for key in ("logic", "quality")):
+            raise ValueError(f"验收 #{evaluation_id} 缺少模型分项")
+        detail = self.get(f"/evaluations/{evaluation_id}")
+        feedback = detail.get("feedback") or {}
+        if type(feedback.get("summary")) is not str or not feedback["summary"].strip():
+            raise ValueError(f"验收 #{evaluation_id} 没有有效教学反馈")
+        # Don't emit free-form model feedback, prompts, request headers, or credentials into logs.
+        return {**report, "feedbackPresent": True}
+
 
 def positive(text):
     value = int(text)
@@ -114,6 +160,10 @@ def main():
     problems.add_argument("--title", default="")
     demo = commands.add_parser("demo", help="学生提交整数求和的双 Mock 示例")
     demo.add_argument("kind", choices=["BOUNDARY", "CE", "LOGIC"], default="BOUNDARY", nargs="?")
+    verify = commands.add_parser("verify-model", help="在本机独立环境用一条固定样例验收模型评测")
+    model_mode = verify.add_mutually_exclusive_group(required=True)
+    model_mode.add_argument("--online", action="store_true", help="允许对固定样例发起一次在线模型评测")
+    model_mode.add_argument("--mock", action="store_true", help="只用模拟模型，绝不发起在线评测")
     submit = commands.add_parser("submit", help="学生提交 UTF-8 编码的 C++17 文件")
     submit.add_argument("problem_id", type=positive)
     submit.add_argument("revision", type=positive)
@@ -124,6 +174,8 @@ def main():
     args = parser.parse_args()
     if not args.user:
         parser.error("请设置 --user 或 CODELENS_USER")
+    if args.command == "verify-model" and urlsplit(args.server).hostname not in ("127.0.0.1", "::1", "localhost"):
+        parser.error("模型验收只允许连接本机独立环境")
     client = CodeLens(args.server)
     with client.session(args.user, os.getenv("CODELENS_PASSWORD") or getpass("CodeLens 密码: ")) as user:
         if args.command == "problems":
@@ -136,7 +188,10 @@ def main():
         else:
             if user["role"] != "STUDENT":
                 raise ValueError("仅学生可提交代码")
-            if args.command == "demo":
+            if args.command == "verify-model":
+                print(json.dumps(client.verify_model(args.online, args.timeout), ensure_ascii=False, indent=2))
+                return 0
+            elif args.command == "demo":
                 ticket = client.demo(args.kind)
             else:
                 options = client.get(f"/problems/{args.problem_id}/submission-options")
