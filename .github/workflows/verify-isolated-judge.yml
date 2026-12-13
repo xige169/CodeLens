@@ -1,0 +1,50 @@
+name: Verify isolated judge
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/verify-isolated-judge.yml'
+      - 'backend/src/main/java/com/aijudge/AiJudgeApplication.java'
+      - 'backend/src/main/java/com/aijudge/config/DeploymentChecks.java'
+      - 'backend/src/main/java/com/aijudge/judge/**'
+      - 'backend/src/test/java/com/aijudge/judge/**'
+      - 'docker/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - name: Verify a standalone worker and real GCC over a local socket
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -t ai-judge-cpp:1 ./docker
+          cd backend
+          ./mvnw -B -ntp -DskipTests package
+          runtime="$(mktemp -d)"
+          chmod 0750 "$runtime"
+          socket="$runtime/worker.sock"
+          env -i HOME="$runtime" PATH="$PATH" java -jar target/backend-1.0.0.jar --judge-worker "$socket" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$runtime"' EXIT
+          for attempt in {1..30}; do
+            if [[ -S "$socket" ]]; then break; fi
+            kill -0 "$pid"
+            sleep 1
+          done
+          test "$(stat -c %a "$socket")" = 660
+          TEST_JUDGE_SOCKET="$socket" ./mvnw -B -ntp -Dtest=IsolatedJudgeTest test

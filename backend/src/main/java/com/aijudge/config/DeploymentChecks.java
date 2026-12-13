@@ -1,5 +1,6 @@
 package com.aijudge.config;
 
+import com.aijudge.judge.DockerJudgeExecutor;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import org.springframework.boot.ApplicationArguments;
@@ -15,8 +16,10 @@ import org.springframework.stereotype.Component;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class DeploymentChecks implements ApplicationRunner {
     private final Settings settings;
+    private final DockerJudgeExecutor judge;
 
-    public DeploymentChecks(Settings settings) {
+    public DeploymentChecks(Settings settings, DockerJudgeExecutor judge) {
+        this.judge = judge;
         this.settings = settings;
     }
 
@@ -28,9 +31,21 @@ public class DeploymentChecks implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) throws InterruptedException {
         validate(settings);
+        if (judge.isolated()) {
+            try {
+                judge.checkWorker();
+                return;
+            } catch (IOException e) {
+                throw new IllegalStateException("无法连接隔离判题进程，请检查 JUDGE_SOCKET、权限和镜像版本", e);
+            }
+        }
+        checkImage(settings.image());
+    }
+
+    public static void checkImage(String image) throws InterruptedException {
         Process docker;
         try {
-            docker = new ProcessBuilder("docker", "image", "inspect", settings.image())
+            docker = new ProcessBuilder("docker", "image", "inspect", image)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         } catch (IOException unavailable) {

@@ -1,6 +1,9 @@
 package com.aijudge.judge;
 
 import com.aijudge.config.Settings;
+import com.aijudge.testcase.TestCase;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -11,14 +14,33 @@ import tools.jackson.databind.json.JsonMapper;
 public class DockerJudgeExecutor implements JudgeExecutor {
     private final Settings config;
     private final JsonMapper json;
+    private final String socket;
     public DockerJudgeExecutor(Settings config, JsonMapper json) {
+        this(config, json, "");
+    }
+
+    @Autowired
+    public DockerJudgeExecutor(Settings config, JsonMapper json,
+            @Value("${JUDGE_SOCKET:}") String socket) {
+        this.socket=socket;
         this.config=config;
         this.json=json;
     }
 
     record Response(String verdict, String data, long elapsedMs, long memoryKb, String compiler) {}
 
+    public boolean isolated() { return !socket.isEmpty(); }
+
+    public void checkWorker() throws IOException {
+        JudgePipe.probe(socket, config.image());
+    }
+
     public Result execute(Snapshot s, String source, Runnable running) throws Exception {
+        if (isolated()) return JudgePipe.execute(socket,config.image(),s,source,running);
+        return local(s,source,running);
+    }
+
+    private Result local(Snapshot s, String source, Runnable running) throws Exception {
         Response compilation = invoke("compile",source,"",15000,768);
         String env = config.image()+" GCC "+compilation.compiler()+" -std=c++17 -O2";
         if ("CE".equals(compilation.verdict())) return JudgeExecutor.noExecution(s,env,"CE",compilation.data());
@@ -27,17 +49,21 @@ public class DockerJudgeExecutor implements JudgeExecutor {
         var trials = new ArrayList<Trial>();
         for (var c : s.cases()) {
             var r = invoke("run",c.inputData(),compilation.data(),s.problem().timeLimitMs(),s.problem().memoryMb());
-            String verdict = switch (r.verdict()) {
-                case "OK" -> JudgeExecutor.compare(c.expectedOutput(),r.data());
-                case "RE","MLE","OLE","TLE" -> r.verdict();
-                default -> throw new IOException("判题环境异常");
-            };
-            trials.add(new Trial(c.id(),verdict,r.data(),r.elapsedMs(),r.memoryKb()));
+            trials.add(trial(c,r));
         }
         return JudgeExecutor.compiled(s,env,trials);
     }
 
-    private Response invoke(String action, String data, String binary, int timeout, int memory) throws Exception {
+    static Trial trial(TestCase c, Response r) throws IOException {
+        String verdict = switch (r.verdict()) {
+            case "OK" -> JudgeExecutor.compare(c.expectedOutput(),r.data());
+            case "RE","MLE","OLE","TLE" -> r.verdict();
+            default -> throw new IOException("判题环境异常");
+        };
+        return new Trial(c.id(),verdict,r.data(),r.elapsedMs(),r.memoryKb());
+    }
+
+    Response invoke(String action, String data, String binary, int timeout, int memory) throws Exception {
         String name = "aijudge-" + UUID.randomUUID();
         var process = new ProcessBuilder("docker","run","--rm","--pull=never","-i","--name",name,
                 "--network=none","--read-only","--cap-drop=ALL","--security-opt=no-new-privileges",

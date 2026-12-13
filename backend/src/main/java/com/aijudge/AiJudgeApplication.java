@@ -17,6 +17,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class AiJudgeApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("--judge-worker")) {
+            if (args.length != 2) throw new IllegalArgumentException("--judge-worker requires an absolute socket path");
+            com.aijudge.judge.JudgeWorker.start(args[1]);
+            return;
+        }
         if (args.length == 2 && args[0].equals("--experiment-worker")) {
             com.aijudge.evaluation.ExperimentWorker.run(args[1]);
             return;
