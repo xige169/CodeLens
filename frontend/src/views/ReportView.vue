@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, CircleCheck, Download, History, RefreshCw, Lightbulb, Sparkles, Clock3, UserRound, ArrowRight } from '@lucide/vue'
+import { GitCompare, ArrowLeft, CircleCheck, Download, History, RefreshCw, Lightbulb, Sparkles, Clock3, UserRound, ArrowRight } from '@lucide/vue'
 import { ApiError, message, request, teacher, useLoad } from '../api'
 import { dateTime, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
@@ -9,6 +9,7 @@ import EvaluationModes from '../components/EvaluationModes.vue'
 import EvaluationProgress from '../components/EvaluationProgress.vue'
 import LoadState from '../components/LoadState.vue'
 import CodeEditor from '../components/CodeEditor.vue'
+import SourceComparison from '../components/SourceComparison.vue'
 import ScorePanel from '../components/ScorePanel.vue'
 import TestResults from '../components/TestResults.vue'
 import VerdictBadge from '../components/VerdictBadge.vue'
@@ -22,6 +23,7 @@ const download = new AbortController()
 onBeforeUnmount(() => download.abort())
 const failure = ref('')
 const tab = ref('feedback')
+const compareSource = ref(false)
 const linkedCases = ref<number[]>([])
 const tabs = ref<HTMLElement>()
 const sourceIndex = ref<number>()
@@ -29,12 +31,14 @@ const sourceTag = computed(() => sourceIndex.value == null ? undefined : tags.va
 const returnLink = ref<HTMLButtonElement>()
 const diagnostics = ref<HTMLElement>()
 function changeTab(key: string) {
+  compareSource.value = false
   sourceIndex.value = undefined
   linkedCases.value = []
   tab.value = key
 }
 
 async function showSource(index: number) {
+  compareSource.value = false
   sourceIndex.value = index
   tab.value = 'source'
   await nextTick()
@@ -256,7 +260,12 @@ async function repeat() {
             <p v-else>本轮没有判题记录</p>
           </template>
           <template v-else-if="tab === 'source'">
-            <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
+            <div class="between">
+              <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
+              <button class="link" :aria-expanded="compareSource" @click="compareSource = !compareSource">
+                <GitCompare/>{{ compareSource ? '返回本次源码' : '对比历史源码' }}
+              </button>
+            </div>
             <div v-if="sourceTag?.location" class="source-note">
               <div class="between">
                 <strong>第 {{ sourceTag.location.startLine }}{{ sourceTag.location.startLine === sourceTag.location.endLine ? '' : '–'+sourceTag.location.endLine }} 行 · {{ data.dictionary?.categories[sourceTag.category]?.subtypes[sourceTag.subtype] || sourceTag.subtype }}</strong>
@@ -264,7 +273,8 @@ async function repeat() {
               </div>
               <p>{{ sourceTag.suggestion }}</p>
             </div>
-            <CodeEditor :key="sourceIndex" readonly :initial-range="sourceTag?.location ?? undefined"
+            <SourceComparison v-if="compareSource" :current="data.submission"/>
+            <CodeEditor v-else :key="sourceIndex" readonly :initial-range="sourceTag?.location ?? undefined"
               :model-value="data.submission.sourceCode" label="提交源码" />
           </template>
           <template v-else>
