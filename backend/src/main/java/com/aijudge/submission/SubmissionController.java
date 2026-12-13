@@ -66,27 +66,33 @@ public class SubmissionController {
         require(p.status().equals("PUBLISHED"),"题目未发布");
         if (input.revision()!=null && input.revision()!=p.revision())
             throw new ResponseStatusException(HttpStatus.CONFLICT,"题目版本已变更，请保存源码并重新加载题目");
-        if (models.lockMode()==Settings.LlmMode.ONLINE && !Boolean.TRUE.equals(input.allowOnline()))
+        var mode=models.lockMode();
+        if (mode==Settings.LlmMode.ONLINE && !Boolean.TRUE.equals(input.allowOnline()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"在线模型已启用，请核对源码发送提示后重新提交");
         var snapshot=new JudgeExecutor.Snapshot(p,problems.cases(p.id(),null,null));
         Id key=new Id();
         db.submit(key,user.id(),p.id(),p.revision(),input.sourceCode(),Fixtures.hash(input.sourceCode()),
                 json.writeValueAsString(snapshot));
-        return enqueue(key.id,null,config.judgeMode().name());
+        return enqueue(key.id,null,config.judgeMode().name(),mode);
     }
 
     @PostMapping("/{id}/evaluations")
     @PreAuthorize("hasRole('TEACHER')")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String,Long> repeat(@PathVariable long id) {
+        // Serialize the check and enqueue with the same lock as model changes.
+        // Read latest only after acquiring it so a concurrent repeat is visible.
+        var mode=models.lockMode();
         var e=found(db.latest(id));
+        if (e.finishedAt()==null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"该提交已有评测正在处理，请等待完成后再复评");
         require(e.judgeId()!=null && !db.judge(e.judgeId()).verdict().equals("SYSTEM_ERROR"),"尚无可复用的执行证据");
-        return enqueue(id,e.judgeId(),e.judgeMode());
+        return enqueue(id,e.judgeId(),e.judgeMode(),mode);
     }
 
-    private Map<String,Long> enqueue(long submissionId, Long judgeId, String judgeMode) {
+    private Map<String,Long> enqueue(long submissionId, Long judgeId, String judgeMode, Settings.LlmMode mode) {
         Id key=new Id();
-        db.enqueue(key,submissionId,judgeId,judgeMode,models.lockMode().name(),Standards.VERSION,Standards.PROMPT);
+        db.enqueue(key,submissionId,judgeId,judgeMode,mode.name(),Standards.VERSION,Standards.PROMPT);
         return Map.of("submissionId",submissionId,"evaluationId",key.id);
     }
 }

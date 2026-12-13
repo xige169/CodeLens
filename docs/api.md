@@ -62,6 +62,10 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 
 返回 HTTP 202，包含 `submissionId`、`evaluationId`。使用后者轮询 `GET /evaluations/{id}/status`，进入终态后读取完整结果。单机后台任务按编号领取 MySQL 中排队的工作。按 PENDING、COMPILING、RUNNING、EVALUATING 推进，编译失败跳过运行，复评复用执行证据。服务重启后接续未领取的任务，将中断的活动任务标为 FAILED。部署时只运行一个应用实例。
 
+数据库短暂不可用导致领取或完成结果不确定时，单个后台任务在下一次轮询先核对该编号：仍在排队的任务可正常领取，已完成的结果不变，仍处于执行中的任务记为 FAILED，不自动重发模型请求。手动复评前先核对模型调用情况，服务端未收到结果不代表供应商未计费。
+
+新库已包含队列索引 `idx_evaluation_queue(status,id)`。旧库可在维护窗口选中 CodeLens 数据库，使用有 ALTER 权限的账户执行 `sql/upgrade-evaluation-queue.sql`，脚本可重复运行。该索引只优化轮询，不影响兼容性。
+
 | 操作 | 路径 | 返回内容 |
 | --- | --- | --- |
 | GET | `/submissions`、`/problems/{id}/submissions` | 个人或教师可见的提交分页，附最新评测状态 |
@@ -77,7 +81,7 @@ feature 是可以展示给学生的性质摘要，填写时避免包含隐藏输
 | GET | `/evaluations/{id}/feedback` | 教学反馈，缺失时响应体为空 |
 | GET | `/evaluation-standards`、`/error-categories` | 可选 `?version=1.0`，省略使用当前版本，未知版本返回 404 |
 
-复评不覆盖原结果。会使用当前配置的模型，可能产生调用费用。判题环境故障没有可复用证据，恢复后应重新提交。
+同一提交已有排队或执行中的评测时，复评返回 HTTP 409，不新增任务。待其进入终态后可主动复评。复评不覆盖原结果。会使用当前配置的模型，可能产生调用费用。判题环境故障没有可复用证据，恢复后应重新提交。
 
 提交列表的 `id` 是提交编号，`evaluationId` 指向最新一轮评测。评测列表的 `id` 是当轮评测编号，`submissionId` 指向原提交。两类列表和评测状态均返回提交时的题名 `problemTitle` 与学生用户名 `studentName`。集成摘要仍不包含身份信息。两类列表都返回 `status`、`verdict`、`scoreValid`、`totalScore`、`judgeMode` 和 `llmMode`。尚未取得判题结果时 `verdict` 为空。
 
