@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.aijudge.submission.TriageMapper">
+  <sql id="title"><include refid="com.aijudge.submission.Records.title"/></sql>
+  <!-- Filter by time before grouping, never by outcome: an older WA cannot mask a later AC. -->
+  <sql id="cohort">
+    FROM (
+      SELECT MAX(id) AS latest_id FROM submission WHERE 1=1
+        <if test="student != null">AND student_id=#{student}</if>
+        <if test="problem != null">AND problem_id=#{problem}</if>
+        <if test="f.startTime != null">AND created_at &gt;= #{f.startTime}</if>
+        <if test="f.endTime != null">AND created_at &lt; #{f.endTime}</if>
+      GROUP BY student_id, problem_id, revision
+    ) latest
+    JOIN submission s ON s.id=latest.latest_id
+    JOIN evaluation e ON e.id=(SELECT MAX(l.id) FROM evaluation l WHERE l.submission_id=s.id)
+    JOIN sys_user u ON u.id=s.student_id
+    LEFT JOIN judge_result j ON j.id=e.judge_id
+    WHERE 1=1 <include refid="com.aijudge.submission.Records.filter"/>
+  </sql>
+  <sql id="category">
+    CASE
+      WHEN e.status IN ('PENDING','COMPILING','RUNNING','EVALUATING') THEN 'ACTIVE'
+      WHEN e.status != 'COMPLETED' THEN 'REVIEW'
+      WHEN j.verdict='AC' THEN 'PASSED'
+      WHEN j.verdict IN ('WA','CE','RE','TLE','MLE','OLE') THEN 'HELP'
+      ELSE 'REVIEW'
+    END
+  </sql>
+  <select id="counts" resultType="com.aijudge.submission.TriageMapper$Count">
+    SELECT <include refid="category"/> AS bucket, COUNT(*) AS amount
+    <include refid="cohort"/> GROUP BY bucket
+  </select>
+  <select id="items" resultType="com.aijudge.submission.Records$Item">
+    SELECT s.id,s.student_id,s.problem_id,s.revision,s.language,s.created_at,e.id AS evaluation_id,e.status,j.verdict,
+           e.judge_mode,e.llm_mode,e.score_valid,e.total_score,<include refid="com.aijudge.submission.Records.displayNames"/>
+    <include refid="cohort"/>
+    <if test="bucket != null">AND (<include refid="category"/>)=#{bucket}</if>
+    ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+</mapper>
