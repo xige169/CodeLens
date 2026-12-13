@@ -3,8 +3,9 @@ import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, CircleCheck, Download, History, RefreshCw, Lightbulb, Sparkles, Clock3, UserRound, ArrowRight } from '@lucide/vue'
 import { ApiError, message, request, teacher, useLoad } from '../api'
-import { dateTime, simulated, statuses, terminal } from '../format'
+import { dateTime, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
+import EvaluationModes from '../components/EvaluationModes.vue'
 import EvaluationProgress from '../components/EvaluationProgress.vue'
 import LoadState from '../components/LoadState.vue'
 import CodeEditor from '../components/CodeEditor.vue'
@@ -23,6 +24,33 @@ const failure = ref('')
 const tab = ref('feedback')
 const linkedCases = ref<number[]>([])
 const tabs = ref<HTMLElement>()
+const sourceIndex = ref<number>()
+const sourceTag = computed(() => sourceIndex.value == null ? undefined : tags.value[sourceIndex.value])
+const returnLink = ref<HTMLButtonElement>()
+const diagnostics = ref<HTMLElement>()
+function changeTab(key: string) {
+  sourceIndex.value = undefined
+  linkedCases.value = []
+  tab.value = key
+}
+
+async function showSource(index: number) {
+  sourceIndex.value = index
+  tab.value = 'source'
+  await nextTick()
+  returnLink.value?.focus({ preventScroll: true })
+  tabs.value?.scrollIntoView({ block: 'start' })
+}
+
+async function returnToDiagnosis() {
+  const index = sourceIndex.value
+  changeTab('feedback')
+  await nextTick()
+  const link = diagnostics.value?.querySelector<HTMLButtonElement>(`[data-location="${index}"]`)
+  link?.focus({ preventScroll: true })
+  link?.scrollIntoView({ block: 'center' })
+}
+
 async function showCases(ids: number[] = []) {
   linkedCases.value = ids
   tab.value = 'tests'
@@ -64,6 +92,10 @@ const { data, error, retry } = useLoad(async signal => {
   return { report, submission, judge, dimensions, rules, dictionary }
 })
 const report = computed(() => data.value?.report)
+const lineCount = computed(() => data.value?.submission.sourceCode.split(/\r\n?|\n/).length ?? 0)
+function validRange(start: number, end: number) {
+  return Number.isInteger(start) && Number.isInteger(end) && start > 0 && end >= start && end <= lineCount.value
+}
 const tags = computed(() => {
   const r = report.value
   if (!r) return []
@@ -129,7 +161,7 @@ async function repeat() {
             <h1>{{ data.submission.problem.title }}</h1>
             <VerdictBadge :verdict="report.verdict" />
             <span class="badge" :class="report.status === 'COMPLETED' ? 'good' : 'warn'">{{ statuses[report.status] }}</span>
-            <span v-if="simulated(report)" class="badge warn">模拟评测</span>
+            <EvaluationModes :modes="report" />
           </div>
           <p class="muted row meta">
             <template v-if="teacher"><UserRound :size="15"/>{{ phase?.studentName }}</template>
@@ -152,13 +184,18 @@ async function repeat() {
           本轮使用模拟判题，未编译源码。{{ teacher ? '请在启用 Docker 判题后让学生重新提交。' : '点击「继续修改」可恢复源码，确认编辑器显示「Docker 真实判题」后重新提交。' }}
         </template>
       </p>
-      <p v-else-if="report.status === 'PARTIAL'" class="notice">{{ report.failure }}。本轮无有效总分。</p>
+      <p v-else-if="report.status === 'PARTIAL'" class="notice">
+        <strong>本轮无有效总分。</strong> 已评分的分项仍可参考，「—」表示未评分，不是零分。{{ report.failure }}
+      </p>
+      <p v-if="report.judgeMode === 'MOCK' && report.status !== 'FAILED'" class="notice">
+        这次判题回放了预置结果，没有实际编译或执行提交的源码。
+      </p>
 
       <ScorePanel v-if="data.dimensions.length" :report="report" :submission="data.submission" :rows="data.dimensions" :rules="data.rules" />
-      <section class="panel">
+      <section ref="diagnostics" class="panel">
         <div ref="tabs" class="tabs">
           <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
-            :key="key" :class="{active:tab === key}" @click="linkedCases = []; tab = key">{{ name }}</button>
+            :key="key" :class="{active:tab === key}" :aria-pressed="tab === key" @click="changeTab(key)">{{ name }}</button>
         </div>
         <div class="stack pad">
           <template v-if="tab === 'feedback'">
@@ -173,7 +210,10 @@ async function repeat() {
                   <span class="badge" :class="tag.verificationStatus === 'POTENTIAL' ? 'warn' : 'bad'">{{ tag.verificationStatus === 'POTENTIAL' ? '潜在问题' : tag === report.primaryError ? '主错误' : '附加错误' }}</span>
                   <h3>{{ data.dictionary?.categories[tag.category]?.name || tag.category }} · {{ data.dictionary?.categories[tag.category]?.subtypes[tag.subtype] || tag.subtype }}</h3>
                 </template>
-                <span v-if="tag.location" class="badge blue">第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行</span>
+                <button v-if="tag.location && validRange(tag.location.startLine, tag.location.endLine)"
+                  class="link locate" :data-location="i" @click="showSource(i)">
+                  定位源码 · 第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行<ArrowRight/>
+                </button>
               </div>
               <p v-if="teacher || report.llmMode === 'MOCK'">{{ tag.reason }}</p>
               <pre v-if="visibleEvidence(tag.evidence).length">{{ visibleEvidence(tag.evidence).join('\n') }}</pre>
@@ -217,7 +257,15 @@ async function repeat() {
           </template>
           <template v-else-if="tab === 'source'">
             <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
-            <CodeEditor readonly :model-value="data.submission.sourceCode" label="提交源码" />
+            <div v-if="sourceTag?.location" class="source-note">
+              <div class="between">
+                <strong>第 {{ sourceTag.location.startLine }}{{ sourceTag.location.startLine === sourceTag.location.endLine ? '' : '–'+sourceTag.location.endLine }} 行 · {{ data.dictionary?.categories[sourceTag.category]?.subtypes[sourceTag.subtype] || sourceTag.subtype }}</strong>
+                <button ref="returnLink" class="link" @click="returnToDiagnosis"><ArrowLeft/>返回诊断</button>
+              </div>
+              <p>{{ sourceTag.suggestion }}</p>
+            </div>
+            <CodeEditor :key="sourceIndex" readonly :initial-range="sourceTag?.location ?? undefined"
+              :model-value="data.submission.sourceCode" label="提交源码" />
           </template>
           <template v-else>
             <h3>{{ data.submission.problem.title }} · 提交时的题目</h3>
@@ -233,8 +281,6 @@ async function repeat() {
         </div>
       </section>
       <div class="muted row foot">
-        <span>{{ report.judgeMode === 'DOCKER' ? 'Docker 真实判题' : '模拟判题' }}</span>
-        <span>{{ report.llmMode === 'ONLINE' ? '在线模型' : '模拟模型' }}</span>
         <span>评分规则 {{ report.ruleVersion }}</span>
         <span>提示词版本 {{ report.promptVersion }}</span>
         <span v-if="data.judge">{{ data.judge.environment }}</span>
@@ -244,6 +290,9 @@ async function repeat() {
 </template>
 
 <style scoped>
+.source-note { border-left:3px solid #dda52e; background:var(--card-wash); padding:12px 16px; border-radius:6px }
+.source-note p { color:var(--subink); margin-top:6px }
+.locate { font-size:14px; min-height:34px }
 .meta { margin-top:8px; gap:7px }
 .meta svg:not(:first-child) { margin-left:8px }
 .diagnosis { padding:0 0 20px; border-bottom:1px solid var(--line) }

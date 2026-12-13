@@ -1,32 +1,41 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { EditorView, highlightActiveLine, highlightSpecialChars, lineNumbers, keymap } from '@codemirror/view'
+import { Decoration, EditorView, highlightActiveLine, highlightSpecialChars, lineNumbers, keymap } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { bracketMatching, indentOnInput, indentUnit } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { cpp } from '@codemirror/lang-cpp'
 import { oneDark } from '@codemirror/theme-one-dark'
 
-const props = defineProps<{ modelValue: string, readonly?: boolean, label: string }>()
+const props = defineProps<{ modelValue: string, readonly?: boolean, label: string, initialRange?: { startLine: number, endLine: number } }>()
 const emit = defineEmits<{ 'update:modelValue': [text: string] }>()
 const container = ref<HTMLDivElement>()
 let editor: EditorView | undefined
 onMounted(() => {
+  const doc = EditorState.create({ doc: props.modelValue }).doc
+  const range = props.initialRange
+  const highlights = []
+  if (props.readonly && range && range.startLine >= 1 && range.endLine <= doc.lines) {
+    const mark = Decoration.line({ class: 'diagnostic-line' })
+    for (let n = range.startLine; n <= range.endLine; n++) highlights.push(mark.range(doc.line(n).from))
+  }
   editor = new EditorView({
-    doc: props.modelValue,
+    doc,
     extensions: [
+      EditorView.decorations.of(Decoration.set(highlights)),
       lineNumbers(), highlightActiveLine(), highlightSpecialChars(), cpp(), oneDark,
       history(), bracketMatching(), indentOnInput(), indentUnit.of('    '),
       keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
       EditorState.readOnly.of(!!props.readonly),
       EditorView.editable.of(!props.readonly),
-      EditorView.contentAttributes.of({ 'aria-label': props.label }),
+      EditorView.contentAttributes.of({ 'aria-label': props.label, ...(props.readonly ? { tabindex: '0' } : {}) }),
       EditorView.updateListener.of(update => {
         if (update.docChanged) emit('update:modelValue', update.state.doc.toString())
       }),
     ],
     parent: container.value,
   })
+  if (highlights.length) editor.dispatch({ effects: EditorView.scrollIntoView(highlights[0].from, { y: 'center' }) })
 })
 watch(() => props.modelValue, text => {
   if (editor && text !== editor.state.doc.toString()) {
@@ -44,5 +53,6 @@ onBeforeUnmount(() => editor?.destroy())
 .editor :deep(.cm-gutters) { background:#182339; color:#8a99b7; padding:0 8px }
 .editor :deep(.cm-scroller) { font:14px/1.85 var(--mono); overflow:auto }
 .editor :deep(.cm-content) { padding:18px 0 }
+.editor :deep(.cm-line.diagnostic-line) { background:#e5a11c33; box-shadow:inset 3px 0 #ffce64 }
 .editor :deep(.cm-focused) { outline:2px solid #577eff; outline-offset:-2px }
 </style>

@@ -3,8 +3,9 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowUpRight, Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
 import { query, request, teacher, useLoad } from '../api'
-import { dateTime, simulated, statuses, terminal, verdicts } from '../format'
+import { dateTime, statuses, terminal, verdicts } from '../format'
 import type { Dictionary, HistoryRow, Page } from '../types'
+import EvaluationModes from '../components/EvaluationModes.vue'
 import PagerBar from '../components/PagerBar.vue'
 import LoadState from '../components/LoadState.vue'
 import VerdictBadge from '../components/VerdictBadge.vue'
@@ -120,7 +121,7 @@ function reset() {
           <table>
             <thead><tr>
               <th>题目</th><th v-if="teacher">学生</th><th>执行结果</th><th>得分</th><th>状态</th>
-              <th>来源</th><th>{{ submissions ? '提交' : '评测' }}时间</th><th>详情</th>
+              <th>评测配置</th><th>{{ submissions ? '提交' : '评测' }}时间</th><th>详情</th>
             </tr></thead>
             <tbody>
               <tr v-for="row in data.list.items" :key="row.id">
@@ -131,7 +132,7 @@ function reset() {
                 <td class="verdict"><VerdictBadge :verdict="row.verdict" /></td>
                 <td class="points"><strong>{{ row.scoreValid ? row.totalScore : '—' }}</strong></td>
                 <td class="state"><span class="dot" :class="row.status"/>{{ statuses[row.status] }}</td>
-                <td class="source"><span :class="simulated(row) ? 'badge warn' : 'muted'">{{ simulated(row) ? '模拟' : '真实' }}</span></td>
+                <td class="source"><EvaluationModes :modes="row" /></td>
                 <td class="muted time" :title="dateTime(row.createdAt)">{{ dateTime(row.createdAt) }}</td>
                 <td class="detail"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">查看报告<ArrowUpRight :size="15" /></RouterLink></td>
               </tr>
@@ -163,6 +164,7 @@ th:last-child,td:last-child { padding-right:24px; text-align:right }
 .subject a:hover { color:var(--blue) }
 .subject,.author { max-width:14vw; overflow-wrap:anywhere; white-space:normal }
 .author .avatar { width:26px; height:26px; font-size:12px; margin-right:8px; vertical-align:middle; background:#eaf4f4 }
+.source .modes { display:grid; justify-items:start; gap:3px }
 .points strong { font-size:17px; font-weight:800 }
 .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; background:#3982b8 }
 .dot.COMPLETED { background:#18af8d }
@@ -203,5 +205,9 @@ tr:last-child td { border:0 }
   .panel-head .between { gap:6px }
   tr { padding:15px; gap:9px 6px }
   .time { font-size:11px }
+  .source { grid-column:1/-1; grid-row:3; justify-self:start }
+  .source .modes { display:flex }
+  .time { grid-row:4; grid-column:1/3 }
+  .detail { grid-row:4 }
 }
 </style>

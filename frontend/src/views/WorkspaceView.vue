@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Clock3, Cpu, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
 import { ApiError, message, request, useLoad, user } from '../api'
@@ -17,8 +17,20 @@ const code = ref(template)
 const saved = ref(template)
 const busy = ref(false)
 const focused = ref(false)
+const statement = ref<HTMLElement>()
+const coding = ref<HTMLElement>()
+function jumpTo(element?: HTMLElement) {
+  element?.focus({ preventScroll: true })
+  element?.scrollIntoView({ block: 'start' })
+}
+async function toggleFocus() {
+  focused.value = !focused.value
+  await nextTick()
+  // On narrow layouts the statement above the editor can be several screens tall.
+  if (window.matchMedia('(max-width:900px)').matches) jumpTo(coding.value)
+}
 function escapeFocus(event: KeyboardEvent) {
-  if (event.key === 'Escape') focused.value = false
+  if (event.key === 'Escape' && focused.value) toggleFocus()
 }
 onMounted(() => window.addEventListener('keydown', escapeFocus))
 onBeforeUnmount(() => window.removeEventListener('keydown', escapeFocus))
@@ -48,6 +60,9 @@ const { data, error, retry } = useLoad(async signal => {
   return { ...current, previous }
 })
 
+// Only public examples are listed, so do not reject a possible private fixture match.
+const unknownExample = computed(() => data.value?.options.judgeMode === 'MOCK'
+  && data.value.options.examples.length > 0 && !data.value.options.examples.some(ex => ex.sourceCode === code.value))
 const draftError = ref(false)
 const restored = ref(false)
 const olderRevision = ref(false)
@@ -152,13 +167,13 @@ async function submit() {
       <RouterLink class="row" :to="{ path:'/submissions', query:{ problemId: data.problem.id } }"><History :size="16" />本题提交</RouterLink>
     </div>
     <div class="split workspace" :class="{ focused }">
-      <section v-show="!focused" class="panel pad stack">
+      <section ref="statement" v-show="!focused" class="panel pad stack" tabindex="-1" aria-label="题面">
         <div class="row">
           <h1>{{ data.problem.title }}</h1>
           <span class="badge blue">{{ difficulties[data.problem.difficulty] ?? data.problem.difficulty }}</span>
         </div>
+        <button class="link mobile-jump" @click="jumpTo(coding)">跳到代码编辑区 ↓</button>
         <div class="row muted">
-
           <Clock3 :size="15"/>{{ data.problem.timeLimitMs }} ms
           <Cpu :size="15"/>{{ data.problem.memoryMb }} MB
         </div>
@@ -176,7 +191,8 @@ async function submit() {
           </div>
         </div>
       </section>
-      <section class="panel pad stack coding">
+      <section ref="coding" class="panel pad stack coding" tabindex="-1" aria-label="代码编辑区">
+        <button v-if="!focused" class="link mobile-jump" @click="jumpTo(statement)">返回题面 ↑</button>
         <div class="between">
           <h2 class="row"><FileCode2 />main.cpp</h2>
           <div class="row tools">
@@ -185,7 +201,7 @@ async function submit() {
             <span class="badge">C++17</span>
             <button class="link" @click="replaceCode(template)">重置</button>
             <button class="icon" :aria-label="focused ? '退出专注模式' : '专注模式'" :aria-pressed="focused"
-              :title="focused ? '退出专注模式 (Esc)' : '专注模式'" @click="focused = !focused">
+              :title="focused ? '退出专注模式 (Esc)' : '专注模式'" @click="toggleFocus">
               <Minimize2 v-if="focused"/><Maximize2 v-else/>
             </button>
           </div>
@@ -213,6 +229,7 @@ async function submit() {
         </div>
         <p v-if="olderRevision" class="notice">草稿来自旧版题目，请核对当前题面后再提交。</p>
         <CodeEditor v-model="code" label="C++ 源码" />
+        <p v-if="unknownExample && !stale" class="notice">当前代码与公开示例不一致。模拟判题不会编译源码，若未命中预置数据，本轮将无法评分。</p>
         <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
         <div class="between">
           <span class="muted" :class="{ danger: code.length > 65536 }">{{ code.length }} / 65536 字符</span>
@@ -253,5 +270,10 @@ h3 + p,pre,.notice .row:not(:empty) { margin-top:8px }
 .examples button:disabled { background:transparent; color:var(--subink); opacity:1 }
 .sample { color:var(--subink); font-size:13px }
 .sample .fields { margin-top:12px }
-@media(max-width:900px) { .workspace { grid-template-columns:minmax(0,1fr) } }
+.mobile-jump { display:none }
+@media(max-width:900px) {
+  .workspace { grid-template-columns:minmax(0,1fr) }
+  .workspace section { scroll-margin-top:12px }
+  .mobile-jump { display:inline-flex; justify-self:start; min-height:36px }
+}
 </style>
