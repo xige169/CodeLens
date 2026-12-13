@@ -20,6 +20,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ApiTest {
     @LocalServerPort int port;
     @Autowired Records records;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    private void assertAudit(long id, String model, String status) {
+        var row=db.queryForMap("SELECT * FROM llm_call_log WHERE evaluation_id=?",id);
+        assertThat(row.get("model_name")).isEqualTo(model);
+        assertThat(row.get("prompt_version")).isEqualTo(com.aijudge.evaluation.Standards.PROMPT);
+        assertThat(row.get("status")).isEqualTo(status);
+        assertThat((Long)row.get("elapsed_ms")).isNotNegative();
+        assertThat((String)row.get("request_body")).matches("sha256:[0-9a-f]{64}");
+        assertThat((String)row.get("response_body")).matches("sha256:[0-9a-f]{64}");
+    }
+
     static final JsonMapper json = JsonMapper.builder().build();
 
     class Browser {
@@ -130,6 +142,8 @@ class ApiTest {
             long repeat=teacher.call(202,"POST",repeats,null).path("evaluationId").asLong();
             assertThat(awaitResult(student,repeat).path("status").asString()).isEqualTo("PARTIAL");
             assertThat(calls.get()).isEqualTo(4);
+            assertAudit(id,"test-chat","INVALID_RESPONSE");
+            assertAudit(repeat,"test-chat","INVALID_RESPONSE");
         } finally {
             server.stop(0);
             var reset=teacher.call(200,"PUT",path,Map.of("revision",teacher.get(path).path("revision").asLong(),"mode","MOCK"));
@@ -194,6 +208,7 @@ class ApiTest {
                     "sourceCode",example.path("sourceCode").asString()));
             long id = submitted.path("evaluationId").asLong();
             var report = awaitResult(student,id);
+            assertAudit(id,"mock-v1","OK");
             String path = "/integrations/evaluations/"+id;
             var summary = student.get(path);
             assertThat(summary.propertyNames()).containsExactlyInAnyOrder("schemaVersion","evaluationId",

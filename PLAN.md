@@ -140,7 +140,7 @@ project2/
 | `evaluation_dimension` | 维度评分表 | 维度、得分、满分、评分依据 |
 | `evaluation_error` | 错误分类表 | 错误类型、主次标记、代码位置、证据、置信度 |
 | `evaluation_feedback` | 教学反馈表 | 总体评价、原因分析、修改建议 |
-| `llm_call_log` | 模型调用记录表 | 模型名称、提示词版本、请求与响应快照、耗时、调用状态 |
+| `llm_call_log` | 模型调用记录表 | 模型名称、提示词版本、[请求与响应指纹](docs/model-audit.md)、耗时、调用状态 |
 
 ### 3.3 数据关系
 

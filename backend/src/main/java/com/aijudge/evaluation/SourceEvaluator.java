@@ -69,11 +69,11 @@ final class SourceEvaluator {
             var scores = new Scoring.Scores(p.correctness(),p.boundary(),
                     predictedCe ? null : HybridEvaluator.sum(review,"logic"),
                     predictedCe ? null : HybridEvaluator.sum(review,"quality"));
-            return new Outcome(scores,review,tags,new Call(protocol.model(),body,raw,elapsed(start),"OK"));
+            return new Outcome(scores,review,tags,Call.capture(protocol.model(),body,raw,elapsed(start),"OK"));
         } catch (Exception ex) {
             if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
             return new Outcome(new Scoring.Scores(null,null,null,null),null,List.of(),
-                    new Call(protocol.model(),body,raw,elapsed(start),status));
+                    Call.capture(protocol.model(),body,raw,elapsed(start),status));
         }
     }
 

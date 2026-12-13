@@ -1,5 +1,6 @@
 package com.aijudge.evaluation;
 
+import com.aijudge.judge.Fixtures;
 import com.aijudge.judge.JudgeExecutor.*;
 import com.aijudge.llm.*;
 import com.aijudge.llm.LlmClient.*;
@@ -9,7 +10,18 @@ import tools.jackson.databind.json.JsonMapper;
 import static com.aijudge.evaluation.Diagnosis.check;
 
 public class HybridEvaluator {
-    public record Call(String model, String request, String response, long elapsedMs, String status) {}
+    // Neither the teaching mapper nor the experiment writer should ever receive raw bodies.
+    public record Call(String model, String requestSha256, String responseSha256, long elapsedMs, String status) {
+        public Call {
+            if (!requestSha256.matches("[0-9a-f]{64}") ||
+                    responseSha256 != null && !responseSha256.matches("[0-9a-f]{64}"))
+                throw new IllegalArgumentException("Expected SHA-256 fingerprints");
+        }
+
+        static Call capture(String model, String request, String response, long elapsedMs, String status) {
+            return new Call(model,Fixtures.hash(request),response==null ? null : Fixtures.hash(response),elapsedMs,status);
+        }
+    }
     public record Outcome(Scoring.Scores scores, Review review, List<Diagnosis.Tag> tags, Call call) {}
     private final Standards standards;
     private final Diagnosis diagnosis;
@@ -82,7 +94,7 @@ public class HybridEvaluator {
             tags=result.verdict().equals("AC") ? List.of() : diagnosis.classify(code,result,List.of());
         }
         return new Outcome(Scoring.score(result.summary(),ce,logic,quality),review,tags,
-                new Call(protocol.model(),body,raw,(System.nanoTime()-start)/1_000_000,status));
+                Call.capture(protocol.model(),body,raw,(System.nanoTime()-start)/1_000_000,status));
     }
 
     private static boolean validFeedbackItems(List<String> items) {
