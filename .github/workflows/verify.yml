@@ -29,6 +29,7 @@ jobs:
           cache-dependency-path: backend/pom.xml
       - run: ./backend/mvnw -B -ntp -f backend/pom.xml test
       - run: python3 -m unittest discover -s integration -v
+      - run: python3 -m unittest discover -s benchmark -v
 
   browser:
     name: Vue build and browser workflows (Mock Judge)

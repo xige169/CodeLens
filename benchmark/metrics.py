@@ -49,10 +49,12 @@ def score_error(predicted, expected, common, tolerance):
                 if diffs else None, withinTolerance=divide(sum(d <= tolerance + 1e-9 for d in diffs), len(diffs)))
 
 
-def stability(rounds):
+def stability(rounds, cohort=None):
     if len(rounds) < 2:
         return None
     ids = set.intersection(*(set(values) for values in rounds))
+    if cohort is not None:
+        ids &= cohort
     sd, delta = [], []
     for sid in sorted(ids):
         values = [scores[sid] for scores in rounds]
@@ -65,6 +67,11 @@ def secondary(tags):
     return {t["subtype"] for t in tags if t["verificationStatus"] != "POTENTIAL"}
 
 
+def binary(tp, fp, fn, tn):
+    return dict(tp=tp, fp=fp, fn=fn, tn=tn, precision=divide(tp, tp+fp), recall=divide(tp, tp+fn),
+                f1=divide(2*tp, 2*tp+fp+fn), fpr=divide(fp, fp+tn), fnr=divide(fn, tp+fn))
+
+
 def classification(predictions, labels, ids, categories):
     matrix = defaultdict(Counter)
     totals = Counter()
@@ -74,6 +81,9 @@ def classification(predictions, labels, ids, categories):
         gold = labels[sid]
         truth = gold["primaryError"]["category"]
         guess = primary["category"]
+        require(truth in categories and guess in categories, f"{sid} 未知主错误类型")
+        # Detecting an error and correctly naming its cause are separate questions.
+        totals[truth != "NO_ERROR", guess != "NO_ERROR"] += 1
         matrix[truth][guess] += 1
         totals["hits"] += int(truth == guess)
         a, b = secondary(gold["secondaryErrors"]), secondary(extra)
@@ -85,9 +95,10 @@ def classification(predictions, labels, ids, categories):
         tp = hits[key]
         fp, fn = predicted[key]-tp, actual[key]-tp
         tn = len(ids)-tp-fp-fn
-        scores[key] = dict(tp=tp, fp=fp, fn=fn, tn=tn, precision=divide(tp, tp+fp), recall=divide(tp, tp+fn),
-                           f1=divide(2*tp, 2*tp+fp+fn), fpr=divide(fp, fp+tn), fnr=divide(fn, tp+fn))
+        scores[key] = binary(tp, fp, fn, tn)
     return dict(n=len(ids), primaryAccuracy=divide(totals["hits"], len(ids)),
+                errorDetection=binary(totals[True, True], totals[False, True],
+                                      totals[True, False], totals[False, False]),
                 confusion={k: dict(v) for k, v in matrix.items()}, secondary=scores)
 
 
@@ -121,7 +132,7 @@ def summarize(config, latest, data, labels, ratings=None):
     standards = data["standards"]
     strategies = config["strategies"]
     result = dict(N=len(samples), N_CE=len(samples)-len(eligible), N_eligible=len(eligible), N_diag=len(labels),
-                  rounds=[], stability={}, evidence=evidence_counts(data), verdicts=dict(Counter(
+                  rounds=[], stability={}, pairedStability={}, evidence=evidence_counts(data), verdicts=dict(Counter(
                       "CE" if f["compileFailed"] else next((c["verdict"] for c in f["cases"]
                                                             if c["verdict"] != "AC"), "AC")
                       for f in data["facts"].values())))
@@ -177,4 +188,12 @@ def summarize(config, latest, data, labels, ratings=None):
     for s, scopes in history.items():
         if scopes:
             result["stability"][s] = {key: stability(values) for key, values in scopes.items()}
+    if config["rounds"] > 1:
+        for scope in SCOPES:
+            capable = {s: series[scope] for s, series in history.items() if scope in series}
+            if len(capable) < 2:
+                continue
+            # Fix one cohort across all capable methods AND rounds, not a new one each round.
+            common = set.intersection(*(set(rows) for rounds in capable.values() for rows in rounds))
+            result["pairedStability"][scope] = {s: stability(series, common) for s, series in capable.items()}
     return result

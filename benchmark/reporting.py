@@ -80,7 +80,7 @@ def markdown(config, result):
         f"数据集 `{config['datasetVersion']}` · {config['rounds']} 轮 · 规则 v{config['ruleVersion']} · "
         f"提示词 v{config['worker']['promptVersion']} · 模式 `{config['worker']['mode']}`",
         "",
-        f"共 {result['N']} 份源码，编译失败 {result['N_CE']} 份，可评分 {result['N_eligible']} 份，"
+        f"共 {result['N']} 份合成源码（非真实学生提交），编译失败 {result['N_CE']} 份，可评分 {result['N_eligible']} 份，"
         f"有人工诊断标注 {result['N_diag']} 份。",
         "",
         "实测执行结果为 " + "、".join(f"{k} {n}" for k, n in sorted(result["verdicts"].items())) + "。",
@@ -108,7 +108,7 @@ def markdown(config, result):
     lines = header + ["## 任务执行", "",
         "| 轮次 | 方案 | 完成 | 部分 | 失败 | 缺失 | 额外尝试 | 模拟排除 |",
         "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
-    coverage, failures, prior, comparisons, diagnoses, ratings = [], [], [], [], [], []
+    coverage, failures, prior, comparisons, diagnoses, ratings, detection = [], [], [], [], [], [], []
     for r in result["rounds"]:
         for strategy, group in r["groups"].items():
             name = f"| {r['round']} | {NAMES[strategy]} |"
@@ -126,6 +126,10 @@ def markdown(config, result):
                             f"{show(group['meanScores']['rule70'])} |")
             if formal:
                 paired = r["pairedDiagnosis"][strategy]
+                for population, entry in (("方案有效", group["diagnosis"]), ("共同有效", paired)):
+                    d = entry["errorDetection"]
+                    detection.append(f"{name} {population} | {d['fp']} / {d['fp']+d['tn']} | {percent(d['fpr'])} | "
+                                     f"{d['fn']} / {d['fn']+d['tp']} | {percent(d['fnr'])} |")
                 diagnoses.append(f"{name} {group['N_diagValid']} | {percent(group['diagnosis']['primaryAccuracy'])} | "
                                  f"{paired['n']} | {percent(paired['primaryAccuracy'])} |")
                 for key, entry in group["qualityRatings"].items():
@@ -149,13 +153,27 @@ def markdown(config, result):
                   "", "## 主错误与附加标签", "",
                   "| 轮次 | 方案 | 诊断有效 | 主错误准确率 | 共同有效 | 共同样本准确率 |",
                   "| ---: | --- | ---: | ---: | ---: | ---: |", *diagnoses, "",
-                  "编译失败参与诊断。一级主错误混淆矩阵见 `confusion.csv`，附加错误分类型指标见 `secondary.csv`。"]
+                  "编译失败参与诊断。一级主错误混淆矩阵见 `confusion.csv`，附加错误分类型指标见 `secondary.csv`。",
+                  "", "### 是否存在错误", "",
+                  "只看主错误是否为 NO_ERROR。指出有错但分类错误会降低主错误准确率，不算漏报。"
+                  "未返回有效诊断的任务不作阴性处理；分母为零时显示「—」。", "",
+                  "| 轮次 | 方案 | 样本集 | 误报 / 实际无错 | 误报率 | 漏报 / 实际有错 | 漏报率 |",
+                  "| ---: | --- | --- | ---: | ---: | ---: | ---: |", *detection]
     if config["rounds"] > 1 and result["stability"]:
         lines += ["", "## 重复评分一致性", "", "只计入该方案全部轮次都有有效分数的样本。", "",
                   "| 方案 | 范围 | 样本 | 平均标准差 | 平均两两绝对差 |", "| --- | --- | ---: | ---: | ---: |"]
         for strategy, scopes in result["stability"].items():
             for name, v in scopes.items():
                 lines.append(f"| {NAMES[strategy]} | {SCOPES[name]} | {v['n']} | {show(v['meanStdDev'])} | "
+                             f"{show(v['meanPairwiseAbsoluteDifference'])} |")
+    if result["pairedStability"]:
+        lines += ["", "### 同一批样本上的重复评分对比", "",
+                  "各项只保留所有可评分方案在全部轮次均有有效分数的样本。共同样本少时，不宜外推到整个数据集。", "",
+                  "| 范围 | 方案 | 共同样本 | 平均标准差 | 平均两两绝对差 |",
+                  "| --- | --- | ---: | ---: | ---: |"]
+        for scope, groups in result["pairedStability"].items():
+            for strategy, v in groups.items():
+                lines.append(f"| {SCOPES[scope]} | {NAMES[strategy]} | {v['n']} | {show(v['meanStdDev'])} | "
                              f"{show(v['meanPairwiseAbsoluteDifference'])} |")
     if formal:
         lines += ["", "## 人工质量评价", ""]
@@ -165,6 +183,7 @@ def markdown(config, result):
             lines.append("尚未导入人工评价，不报告诊断原因、证据和教学反馈质量。")
     lines += ["", "## 复现信息", "", f"- 批次编号 `{config['runId']}`",
               f"- 样本清单 SHA-256 `{config['datasetSha256']}`",
+              f"- 尝试日志 SHA-256 `{config['attemptsSha256']}`",
               f"- 执行程序 SHA-256 `{config['workerSha256']}`",
               "- 各轮复用相同的实测证据。规则分的重复差异仅反映计分过程的稳定性。"]
     return "\n".join(lines)+"\n"
@@ -194,6 +213,7 @@ def generate(folder, config, latest, data, labels, rating_path=None):
     ratings = read_ratings(rating_path, config, latest) if rating_path else None
     result = summarize(config, latest, data, labels, ratings)
     document = dict(config=config, metricsSha256=tool.digest(tool.ROOT/"metrics.py"),
+                    reportingSha256=tool.digest(tool.ROOT/"reporting.py"),
                     ratingsSha256=tool.digest(rating_path) if rating_path else None, **result)
     (folder/"summary.json").write_text(json.dumps(document, ensure_ascii=False, indent=2, allow_nan=False)+"\n",
                                        encoding="utf-8")

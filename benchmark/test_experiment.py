@@ -77,6 +77,61 @@ class StatisticsTest(unittest.TestCase):
         self.assertEqual(metrics.score_error({1:3,2:4},{1:0,2:0},{1,2},3),
                          dict(n=2,mae=3.5,rmse=3.535534,withinTolerance=0.5))
 
+    def test_paired_stability_keeps_only_common_complete_series(self):
+        plan = dict(self.plan, rounds=2)
+        jobs = {(s, n, self.wa): row(0) for s in plan["strategies"] for n in (1, 2)}
+        jobs["LLM_ONLY", 2, self.wa] = row(4)
+        jobs["LLM_ONLY", 1, self.ac] = row(50)
+        jobs["LLM_ONLY", 2, self.ac] = row(0)
+        jobs["RULE_LLM", 1, self.ac] = row(0)
+        result = metrics.summarize(plan, jobs, self.data, self.labels)
+        self.assertEqual(result["stability"]["LLM_ONLY"]["totalScore"]["n"], 2)
+        paired = result["pairedStability"]["totalScore"]
+        self.assertEqual(set(paired), {"LLM_ONLY", "RULE_LLM"})
+        self.assertEqual(paired["LLM_ONLY"], dict(n=1, meanStdDev=2, meanPairwiseAbsoluteDifference=4))
+        self.assertEqual(paired["RULE_LLM"]["meanStdDev"], 0)
+        del jobs["LLM_ONLY", 1, self.wa]
+        empty = metrics.summarize(plan, jobs, self.data, self.labels)["pairedStability"]["totalScore"]
+        self.assertIsNone(empty["RULE_LLM"]["meanStdDev"])
+
+    def test_detection_is_not_category_accuracy(self):
+        clean = tag("NO_ERROR", "NONE")
+        self.labels[self.ac]["primaryError"] = clean
+        predictions = {self.ac: [tag()], self.wa: [clean], self.ce: [tag("STYLE_ERROR", "FORMAT_ISSUE")]}
+        categories = self.data["standards"]["categories"]
+        result = metrics.classification(predictions, self.labels, predictions.keys(), categories)
+        self.assertEqual(result["primaryAccuracy"], 0)
+        self.assertEqual(result["errorDetection"], dict(tp=1, fp=1, fn=1, tn=0, precision=.5, recall=.5,
+                                                        f1=.5, fpr=1, fnr=.5))
+        only_ce = metrics.classification(predictions, self.labels, {self.ce}, categories)
+        self.assertIsNone(only_ce["errorDetection"]["fpr"])
+        self.assertEqual(only_ce["errorDetection"]["fnr"], 0)
+
+    def test_offline_report_replays_exact_attempt_bytes_and_rejects_bad_rows(self):
+        plan = dict(self.plan, worker=dict(mode="ONLINE", model="fixture", promptVersion=1),
+                    workerSha256="fixture", datasetVersion="fixture", ruleVersion=1, rounds=2)
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            experiment.save(root/"run.json", plan)
+            record = dict(row(0), sampleId=self.wa, round=1, strategy="LLM_ONLY")
+            path = root/"attempts.jsonl"
+            path.write_bytes((json.dumps(record)+"\r\n").encode())
+            config, latest = experiment.read_run(root, self.data, "test")
+            reporting.generate(root, config, latest, self.data, self.labels)
+            summary = tool.read(root/"summary.json")
+            self.assertEqual(summary["config"]["attemptsSha256"], tool.digest(path))
+            self.assertEqual(summary["reportingSha256"], tool.digest(tool.ROOT/"reporting.py"))
+            report = (root/"report.md").read_text(encoding="utf-8")
+            for word in ("非真实学生提交", "误报率", "共同样本", "尚未跑完", tool.digest(path)):
+                self.assertIn(word, report)
+            for bad in (dict(record, round=True), dict(record, status="FAILED"), dict(record, attempt=1.0)):
+                path.write_text(json.dumps(bad))
+                with self.assertRaisesRegex(ValueError, "第 1 行"):
+                    experiment.read_run(root, self.data, "test")
+            experiment.save(root/"run.json", dict(plan, strategies=["LLM_ONLY", "LLM_ONLY"]))
+            with self.assertRaisesRegex(ValueError, "方案"):
+                experiment.read_run(root, self.data, "test")
+
     def test_multilabel_negative_and_potential(self):
         style = tag("STYLE_ERROR","FORMAT_ISSUE")
         potential = {**style, "verificationStatus":"POTENTIAL"}
