@@ -101,3 +101,17 @@ test('禁用存储时提示并保留离开确认', async ({ page }) => {
   await page.getByText('本题提交').click()
   await expect(editor).toContainText('// draft')
 })
+
+test('队列达到个人上限时提示未提交，草稿可恢复且不自动重试', async ({ page }) => {
+  const { editor } = await workspace(page)
+  let attempts = 0
+  await page.route('**/api/v1/submissions', route => {
+    attempts++
+    return route.fulfill({ status: 429, json: { detail: '本次未提交，请到提交记录查看进度，完成后再试。' } })
+  })
+  await page.getByText('提交评测').click()
+  await expect(page.getByRole('alert')).toContainText('本次未提交')
+  await page.reload()
+  await expect(editor).toContainText('// draft')
+  expect(attempts).toBe(1)
+})

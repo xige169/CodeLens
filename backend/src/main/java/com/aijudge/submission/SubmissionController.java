@@ -14,6 +14,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -34,8 +35,11 @@ public class SubmissionController {
     private final ModelSettings models;
     private final Settings config;
     private final JsonMapper json;
+    private final SubmissionCapacity capacity;
 
-    public SubmissionController(ProblemMapper problems, Records db, Settings config, JsonMapper json, ModelSettings models) {
+    public SubmissionController(ProblemMapper problems, Records db, Settings config, JsonMapper json, ModelSettings models,
+                                SubmissionCapacity capacity) {
+        this.capacity=capacity;
         this.models=models;
         this.problems=problems;
         this.db=db;
@@ -59,6 +63,8 @@ public class SubmissionController {
     }
 
     @PostMapping
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    @io.swagger.v3.oas.annotations.Operation(description="超过学生在途提交上限时返回 429，不保存新的提交或评测。")
     @PreAuthorize("hasRole('STUDENT')")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Map<String,Long> submit(@AuthenticationPrincipal User user, @Valid @RequestBody Input input) {
@@ -69,6 +75,9 @@ public class SubmissionController {
         var mode=models.lockMode();
         if (mode==Settings.LlmMode.ONLINE && !Boolean.TRUE.equals(input.allowOnline()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"在线模型已启用，请核对源码发送提示后重新提交");
+        // The model_settings row serializes both admission and enqueue across problems.
+        // READ_COMMITTED ensures a waiter counts earlier commits even after another query.
+        capacity.requireSlot(user.id());
         var snapshot=new JudgeExecutor.Snapshot(p,problems.cases(p.id(),null,null));
         Id key=new Id();
         db.submit(key,user.id(),p.id(),p.revision(),input.sourceCode(),Fixtures.hash(input.sourceCode()),
