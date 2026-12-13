@@ -5,6 +5,7 @@ import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
 import { difficulties, kindName, stages } from '../format'
 import type { CaseInput, Problem, ProblemInput, TestCase } from '../types'
+import StatementPreview from '../components/StatementPreview.vue'
 import CaseImport from '../components/CaseImport.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import LoadState from '../components/LoadState.vue'
@@ -54,6 +55,10 @@ const changes = computed(() => {
     cases: !!draft && JSON.stringify(draft.cases) !== original.cases,
   }
 })
+// Project only the exact public fields here, before opening the dialog.
+const publicSamples = computed(() => (data.value?.draft.cases ?? [])
+  .filter(row => row.visible === true)
+  .map(({ kind, inputData, expectedOutput }) => ({ kind, inputData, expectedOutput })))
 const dirty = computed(() => Object.values(changes.value).some(Boolean))
 watch(dirty, (changed, _, cleanup) => {
   if (!changed) return
@@ -166,12 +171,16 @@ async function save(toggle = false) {
 
         </template>
       </div>
-      <div v-if="data.problem" class="row">
-        <span v-if="dirty" class="muted">请先保存修改</span>
-        <span v-else-if="!published" class="muted">{{ requirements }}</span>
-        <button :disabled="busy || dirty || (!published && !!requirements)" @click="save(true)">
-          <EyeOff v-if="published" /><Eye v-else />{{ published ? '下架题目' : '发布题目' }}
-        </button>
+      <div class="row">
+        <StatementPreview :statement="data.draft.statement" :samples="publicSamples" :disabled="busy"
+          :unsaved="changes.statement || changes.cases"/>
+        <template v-if="data.problem">
+          <span v-if="dirty" class="muted">请先保存修改</span>
+          <span v-else-if="!published" class="muted">{{ requirements }}</span>
+          <button :disabled="busy || dirty || (!published && !!requirements)" @click="save(true)">
+            <EyeOff v-if="published" /><Eye v-else />{{ published ? '下架题目' : '发布题目' }}
+          </button>
+        </template>
       </div>
     </div>
     <p v-if="data.problem && published" class="notice">修改题面、参考答案或用例会生成新版本。历史评测保留原始快照，预置题修改后将无法匹配原有模拟数据。</p>

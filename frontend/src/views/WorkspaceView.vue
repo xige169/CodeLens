@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Clock3, Cpu, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
+import { ArrowLeft, FileCode2, Maximize2, Minimize2, History, RefreshCw, Send } from '@lucide/vue'
 import { ApiError, message, request, useLoad, user } from '../api'
 import { draftPrefix } from '../drafts'
-import { difficulties, kindName } from '../format'
+import ProblemStatement from '../components/ProblemStatement.vue'
 import type { Options, Problem, Submission, TestCase, Ticket } from '../types'
 import CodeEditor from '../components/CodeEditor.vue'
 import LoadState from '../components/LoadState.vue'
@@ -168,28 +168,9 @@ async function submit() {
     </div>
     <div class="split workspace" :class="{ focused }">
       <section ref="statement" v-show="!focused" class="panel pad stack" tabindex="-1" aria-label="题面">
-        <div class="row">
-          <h1>{{ data.problem.title }}</h1>
-          <span class="badge blue">{{ difficulties[data.problem.difficulty] ?? data.problem.difficulty }}</span>
-        </div>
-        <button class="link mobile-jump" @click="jumpTo(coding)">跳到代码编辑区 ↓</button>
-        <div class="row muted">
-          <Clock3 :size="15"/>{{ data.problem.timeLimitMs }} ms
-          <Cpu :size="15"/>{{ data.problem.memoryMb }} MB
-        </div>
-        <div v-for="(label,key) in { description:'题目描述', inputSpec:'输入格式', outputSpec:'输出格式' }" :key="key">
-          <h3>{{ label }}</h3>
-          <p class="prose">{{ data.problem[key] }}</p>
-        </div>
-        <h3>公开样例</h3>
-        <p v-if="!data.samples.length" class="muted">本题未设置公开样例</p>
-        <div v-for="item in data.samples" :key="item.id" class="sample">
-          <p class="muted">{{ kindName(item.kind) }}用例</p>
-          <div class="fields">
-            <div>输入<pre>{{ item.inputData }}</pre></div>
-            <div>预期输出<pre>{{ item.expectedOutput }}</pre></div>
-          </div>
-        </div>
+        <ProblemStatement :problem="data.problem" :samples="data.samples">
+          <button class="link mobile-jump" @click="jumpTo(coding)">跳到代码编辑区 ↓</button>
+        </ProblemStatement>
       </section>
       <section ref="coding" class="panel pad stack coding" tabindex="-1" aria-label="代码编辑区">
         <button v-if="!focused" class="link mobile-jump" @click="jumpTo(statement)">返回题面 ↑</button>
@@ -247,8 +228,6 @@ async function submit() {
 
 <style scoped>
 .workspace { grid-template-columns:minmax(0,4fr) minmax(0,6fr); align-items:start }
-.workspace h3 { display:flex; align-items:center; gap:9px }
-.workspace h3:before { content:""; width:4px; height:15px; background:linear-gradient(#46ccaf,#078c7d); border-radius:5px }
 .workspace section:first-child { background:linear-gradient(140deg,var(--card-wash),var(--surface) 36%) }
 .workspace .notice { font-size:13px }
 .coding h2 { font:650 16px var(--mono) }
@@ -265,11 +244,9 @@ async function submit() {
   .coding .primary { min-width:0 }
 }
 .coding .primary { min-width:140px }
-h3 + p,pre,.notice .row:not(:empty) { margin-top:8px }
+.notice .row:not(:empty) { margin-top:8px }
 .examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#a9d2c9 }
 .examples button:disabled { background:transparent; color:var(--subink); opacity:1 }
-.sample { color:var(--subink); font-size:13px }
-.sample .fields { margin-top:12px }
 .mobile-jump { display:none }
 @media(max-width:900px) {
   .workspace { grid-template-columns:minmax(0,1fr) }
