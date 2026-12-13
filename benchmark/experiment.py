@@ -110,6 +110,12 @@ def mode_for(args):
 
 def read_run(folder, data, release_hash):
     config = tool.read(folder / "run.json")
+    strategies = config["strategies"]
+    require(isinstance(strategies, list) and strategies and len(set(strategies)) == len(strategies)
+            and set(strategies) <= set(STRATEGIES), "批次方案为空、重复或未知")
+    require(type(config["rounds"]) is int and config["rounds"] > 0
+            and type(config["tolerance"]) in (int, float) and math.isfinite(config["tolerance"])
+            and config["tolerance"] >= 0, "批次轮次或容差无效")
     require(config["datasetSha256"] == data["datasetSha256"] and config["releaseSha256"] == release_hash,
             "运行与当前候选集或冻结包不匹配")
     expected_mode = ("RULES" if config["strategies"] == ["TRADITIONAL"]
@@ -117,10 +123,21 @@ def read_run(folder, data, release_hash):
     require(config["worker"]["mode"] == expected_mode, "批次模式与冻结状态不一致")
     latest = {}
     path = folder / "attempts.jsonl"
+    digest = sha256()
     if path.exists():
-        with path.open(encoding="utf-8") as lines:
-            for line in lines:
-                r = tool.parse(line)
+        with path.open("rb") as lines:
+            for index, line in enumerate(lines, 1):
+                digest.update(line)
+                try:
+                    r = tool.parse(line.decode("utf-8"))
+                except ValueError as err:
+                    raise ValueError(f"attempts.jsonl 第 {index} 行无法解析，请核对中断记录") from err
+                require(all(type(r[k]) is int for k in ("round", "sampleId", "attempt")),
+                        f"attempts.jsonl 第 {index} 行编号不是整数")
+                require(r["status"] in ("COMPLETED", "PARTIAL", "FAILED")
+                        and (r["status"] != "PARTIAL" or r["strategy"] == "RULE_LLM")
+                        and (r["status"] == "COMPLETED") == (r["callStatus"] in ("OK", "NOT_USED")),
+                        f"attempts.jsonl 第 {index} 行任务状态与调用结果不符")
                 key = r["strategy"], r["round"], r["sampleId"]
                 require(r["runId"] == config["runId"] and key[0] in config["strategies"]
                         and 1 <= key[1] <= config["rounds"] and key[2] in data["samples"], "混入其他批次或未知任务")
@@ -136,7 +153,8 @@ def read_run(folder, data, release_hash):
                     prior[last["callStatus"]] += 1
                 r["priorFailures"] = prior
                 latest[key] = r
-    return config, latest
+    # Fingerprint precisely the bytes consumed, including superseded failures and pre-call markers.
+    return dict(config, attemptsSha256=digest.hexdigest()), latest
 
 
 def run(args, data, release_hash):
@@ -152,6 +170,7 @@ def run(args, data, release_hash):
     with worker(mode) as (info, evaluate):
         require(info.pop("standards") == data["standards"], "后端标准或分类字典与候选版本不同")
         plan = dict(worker=info, workerSha256=worker_hash(), runnerSha256=tool.digest(Path(__file__)),
+                    validatorSha256=tool.digest(tool.ROOT/"tool.py"),
                     strategies=args.strategies, rounds=args.rounds,
                     datasetSha256=data["datasetSha256"], releaseSha256=release_hash, tolerance=args.tolerance,
                     datasetVersion=data["manifest"]["version"], ruleVersion=data["standards"]["version"])
