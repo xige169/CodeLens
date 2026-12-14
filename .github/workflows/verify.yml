@@ -27,7 +27,8 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - run: ./backend/mvnw -B -ntp -f backend/pom.xml test
+      - run: python3 -m unittest discover -s .github/ci -v
+      - run: python3 .github/ci/maven_test.py
       - run: python3 -m unittest discover -s integration -v
       - run: python3 -m unittest discover -s benchmark -v
       - run: python3 -m unittest discover -s scripts -v
