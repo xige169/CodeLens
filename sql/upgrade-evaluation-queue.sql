@@ -1,4 +1,4 @@
--- Optional upgrade for existing MySQL databases. Run on the selected CodeLens
+-- Legacy manual upgrade for versions predating the startup migration. Run on the selected CodeLens
 -- database during maintenance; new installations already have this index.
 SET @queue_ddl = IF(
     EXISTS (SELECT 1 FROM information_schema.statistics
