@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { BookOpen, Download, X } from '@lucide/vue'
 import { user } from '../api'
 import { studyCard } from '../studyCard'
@@ -12,6 +12,13 @@ const dialog = ref<HTMLDialogElement>()
 const text = computed(() => studyCard(props.report, props.rows, props.dictionary,
   props.submission.problem.title, props.submission.problem.revision))
 const failed = ref(false)
+const previewing = ref(false)
+async function preview() {
+  failed.value = false
+  previewing.value = true
+  await nextTick()
+  dialog.value?.showModal()
+}
 function download() {
   if (!visible.value) return
   try {
@@ -28,8 +35,8 @@ function download() {
 
 <template>
   <template v-if="visible">
-    <button @click="failed = false; dialog?.showModal()"><BookOpen />复习卡</button>
-    <dialog ref="dialog" aria-labelledby="study-title">
+    <button @click="preview"><BookOpen />复习卡</button>
+    <dialog v-if="previewing" ref="dialog" @close="previewing = false" aria-labelledby="study-title">
       <header class="between">
         <h2 id="study-title" class="row"><BookOpen />复习卡预览</h2>
         <button class="icon" aria-label="关闭复习卡" @click="dialog?.close()"><X /></button>
