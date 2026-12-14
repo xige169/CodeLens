@@ -12,6 +12,7 @@ import CodeEditor from '../components/CodeEditor.vue'
 import ScorePanel from '../components/ScorePanel.vue'
 import TestResults from '../components/TestResults.vue'
 import VerdictBadge from '../components/VerdictBadge.vue'
+import StudyCard from '../components/StudyCard.vue'
 
 const router = useRouter()
 const path = '/evaluations/' + useRoute().params.id
@@ -169,6 +170,7 @@ async function repeat() {
           </p>
         </div>
         <div class="row">
+          <StudyCard :report="report" :submission="data.submission" :rows="data.dimensions" :dictionary="data.dictionary" />
           <button :disabled="busy || exporting" @click="exportSummary" title="下载本轮评测的 JSON 摘要，不含源码、用例或参考答案">
             <Download />{{ exporting ? '正在导出…' : '导出评测摘要' }}
           </button>
