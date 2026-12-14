@@ -28,23 +28,71 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/pom.xml
-      - name: Verify a standalone worker and real GCC over a local socket
+      - name: Build worker and resolve test dependencies
+        run: |
+          docker build -t ai-judge-cpp:1 ./docker
+          cd backend
+          # Resolve Surefire before switching users. The socket test is gated off here.
+          ./mvnw -B -ntp -Dtest=IsolatedJudgeTest package
+      - name: Verify the API and Docker worker under separate UIDs
         shell: bash
         run: |
           set -euo pipefail
-          docker build -t ai-judge-cpp:1 ./docker
-          cd backend
-          ./mvnw -B -ntp -DskipTests package
-          runtime="$(mktemp -d)"
-          chmod 0750 "$runtime"
-          socket="$runtime/worker.sock"
-          env -i HOME="$runtime" PATH="$PATH" java -jar target/backend-1.0.0.jar --judge-worker "$socket" &
+          test -S /var/run/docker.sock
+          test "$(stat -c %G /var/run/docker.sock)" = docker
+          sudo groupadd --system cl-ipc
+          sudo useradd --system --create-home --gid cl-ipc --groups docker --shell /usr/sbin/nologin cl-judge
+          sudo useradd --system --create-home --gid cl-ipc --shell /usr/sbin/nologin cl-api
+          test "$(id -u cl-api)" != "$(id -u cl-judge)"
+          test "$(id -Gn cl-api)" = cl-ipc
+
+          # Stage only the test inputs and Maven artifacts, not runner configs or secrets.
+          work="$(mktemp -d)"
+          chmod 0755 "$work"
+          sudo install -d -m 0750 -o cl-judge -g cl-ipc "$work/ipc"
+          install -m 0444 backend/target/backend-1.0.0.jar "$work/judge.jar"
+          sudo install -d -m 0700 -o cl-api -g cl-ipc /home/cl-api/.m2 /home/cl-api/backend
+          sudo cp -R "$HOME/.m2/repository" "$HOME/.m2/wrapper" /home/cl-api/.m2/
+          sudo cp -R backend/{.mvn,mvnw,pom.xml,src} /home/cl-api/backend/
+          sudo cp -R sql /home/cl-api/
+          sudo chown -R cl-api:cl-ipc /home/cl-api
+          cd "$work"
+          socket="$work/ipc/worker.sock"
+          clean=(env -i "JAVA_HOME=$JAVA_HOME" "PATH=$JAVA_HOME/bin:/usr/bin:/bin" LANG=C.UTF-8)
+          api=(sudo -u cl-api "${clean[@]}" HOME=/home/cl-api)
+          judge=(sudo -u cl-judge "${clean[@]}" HOME=/home/cl-judge)
+
+          # A missing daemon is not evidence of isolation: require actual EACCES.
+          "${judge[@]}" docker image inspect ai-judge-cpp:1 >/dev/null
+          "${api[@]}" python3 - <<'PY'
+          import socket
+          with socket.socket(socket.AF_UNIX) as probe:
+              try:
+                  probe.connect("/var/run/docker.sock")
+              except PermissionError:
+                  print("API UID denied access to Docker socket as expected")
+              else:
+                  raise SystemExit("API UID unexpectedly reached the Docker daemon")
+          PY
+
+          "${judge[@]}" java -jar judge.jar --judge-worker "$socket" &
           pid=$!
-          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$runtime"' EXIT
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
           for attempt in {1..30}; do
-            if [[ -S "$socket" ]]; then break; fi
+            if [[ "$("${api[@]}" stat -c '%U:%G:%a' "$socket" 2>/dev/null || true)" = cl-judge:cl-ipc:660 ]]; then break; fi
             kill -0 "$pid"
             sleep 1
           done
-          test "$(stat -c %a "$socket")" = 660
-          TEST_JUDGE_SOCKET="$socket" ./mvnw -B -ntp -Dtest=IsolatedJudgeTest test
+          "${api[@]}" test -S "$socket"
+          "${api[@]}" test ! -w "$work/ipc"
+          test "$("${api[@]}" stat -c '%U:%G:%a' "$socket")" = cl-judge:cl-ipc:660
+          "${api[@]}" TEST_JUDGE_SOCKET="$socket" bash -c '
+            cd "$HOME/backend" && ./mvnw -o -B -ntp -Dtest=IsolatedJudgeTest test
+          '
+          "${api[@]}" python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = "/home/cl-api/backend/target/surefire-reports/TEST-com.aijudge.judge.IsolatedJudgeTest.xml"
+          report = ET.parse(path).getroot()
+          if int(report.attrib["tests"]) < 1 or int(report.attrib["skipped"]) != 0:
+              raise SystemExit("The socket test did not execute")
+          PY

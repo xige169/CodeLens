@@ -26,4 +26,4 @@
 
 每次连接处理一份提交，逐条传递输入。API 仅发送源码、资源上限、用例数及各用例输入。worker 不接收用户信息、参考解、预期输出、Docker 参数或客户端二进制，只在进程内复用本次编译结果。答案比对、规则与模型评测仍在 API 一侧。协议校验单题 1–100 组、100–10000 毫秒、64–512 MiB、每段源码或输入最多 65536 字符；握手、传输与编译或单例执行有独立超时。
 
-[独立 CI](../.github/workflows/verify-isolated-judge.yml) 在 Linux 用打包的 JAR 启动单独进程，经真实 Unix socket 与 Docker 验证 AC、CE、镜像不匹配及恢复。复现：先启动测试 worker，在 `backend` 运行 `TEST_JUDGE_SOCKET=/run/codelens-judge/worker.sock ./mvnw -Dtest=IsolatedJudgeTest test`。CI 不替代目标主机上两个服务账号实际权限的核验；若 worker 仍有 rootful Docker 权限，应按主机高权限服务防护。不要把此方案直接视作公网开放许可。
+[独立 CI](../.github/workflows/verify-isolated-judge.yml) 在一次性 GitHub Linux 执行机上创建不同 UID 的 worker 和 API 测试账号。worker 可读取判题镜像；API 账号连接 Docker socket 必须得到权限拒绝，且不得写入 IPC 目录。随后由该 API 账号运行真实的判题客户端测试，经 Unix socket 连接独立 JAR，核验 Docker 的 AC、CE、镜像不匹配及恢复。这不是完整 HTTP 服务或生产主机权限测试。复现：先启动测试 worker，在 `backend` 运行 `TEST_JUDGE_SOCKET=/run/codelens-judge/worker.sock ./mvnw -Dtest=IsolatedJudgeTest test`。CI 不替代目标主机上两个服务账号实际权限的核验；若 worker 仍有 rootful Docker 权限，应按主机高权限服务防护。不要把此方案直接视作公网开放许可。
