@@ -47,7 +47,7 @@ python3 benchmark/experiment.py report --out benchmark/work/trial
 | `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` | 兼容 Chat Completions 的服务根地址、模型名和密钥。需要 JSON 对象响应和 temperature=0 |
 | `EXPERIMENT_DB_URL`、`EXPERIMENT_DB_USER`、`EXPERIMENT_DB_PASSWORD` | 独立、受限的 MySQL 实验库 JDBC 地址、账号和密码。需有建表和写入权限 |
 
-原始请求和响应只保存到实验库的 [experiment_call](../backend/src/main/resources/experiment.sql) 表，按批次、样本、方案、轮次及尝试编号追溯。输出目录仍可能包含源码片段和模型反馈，应限制访问。请先确认发送题面、参考解、源码及判题摘要的授权与预算。三种方案全量运行三轮共 4,500 个任务，其中 **3,000 次模型请求**，重试另计。
+实验库的 [experiment_call](../backend/src/main/resources/experiment.sql) 表按批次、样本、方案、轮次及尝试编号追溯。新记录只保存请求与响应的 [SHA-256 指纹](model-audit.md)，不保存原始报文；旧记录不会自动清理。输出目录仍可能包含源码片段和模型反馈，应限制访问。请先确认发送题面、参考解、源码及判题摘要的授权与预算。三种方案全量运行三轮共 4,500 个任务，其中 **3,000 次模型请求**，重试另计。
 
 ```sh
 python3 benchmark/experiment.py run --release benchmark/work/release-v1 \

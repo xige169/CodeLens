@@ -127,15 +127,15 @@ public final class ExperimentWorker {
             audit.update("""
                 INSERT INTO experiment_call
                 (run_id,dataset_sha256,sample_id,strategy,round_no,attempt_no,model_name,status,elapsed_ms,request_body,response_body)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                VALUES (?,?,?,?,?,?,?,?,?,CONCAT('sha256:',?),CONCAT('sha256:',?))
                 """,job.runId(),job.datasetSha256(),job.sampleId(),job.strategy().name(),job.round(),job.attempt(),
-                    call.model(),call.status(),call.elapsedMs(),call.request(),call.response());
+                    call.model(),call.status(),call.elapsedMs(),call.requestSha256(),call.responseSha256());
         }
         String status = traditional || outcome.review()!=null ? "COMPLETED"
                 : job.strategy()==Strategy.LLM_ONLY ? "FAILED" : "PARTIAL";
         return new Prediction(status,traditional?"NOT_USED":call.status(),!traditional && mode==Mode.REHEARSAL,
                 outcome.scores(),outcome.tags(),outcome.review()==null ? null : outcome.review().feedback(),
-                (System.nanoTime()-started)/1_000_000,traditional ? null : Fixtures.hash(call.request()));
+                (System.nanoTime()-started)/1_000_000,traditional ? null : call.requestSha256());
     }
 
     public static void run(String mode) {

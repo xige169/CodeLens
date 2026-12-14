@@ -1,6 +1,7 @@
 package com.aijudge.evaluation;
 
 import com.aijudge.evaluation.ExperimentWorker.*;
+import com.aijudge.judge.Fixtures;
 import com.aijudge.judge.JudgeExecutor.Trial;
 import com.aijudge.llm.ChatProtocol;
 import com.aijudge.llm.LlmClient.*;
@@ -45,8 +46,29 @@ class ExperimentWorkerTest {
         assertThat(payload.path("problem").propertyNames()).containsExactlyInAnyOrder("title","description","difficulty",
                 "inputSpec","outputSpec","timeLimitMs","memoryMb");
         assertThat(result.call().status()).isEqualTo("OK");
+        assertThat(result.call().requestSha256()).isEqualTo(Fixtures.hash(request.get()));
+        assertThat(result.call().toString()).doesNotContain("teacher reference",code);
         assertThat(result.scores().total()).isZero();
         assertThat(result.tags().getFirst().category()).isEqualTo("NO_ERROR");
+    }
+
+    @Test
+    void failedCallsNeverRetainBodiesAndAnAbsentResponseDiffersFromAnEmptyResponse() throws Exception {
+        var protocol = new ChatProtocol("local",false);
+        for (String body : List.of("", "网关错误，包含敏感信息")) {
+            var evaluator = new SourceEvaluator(new Standards(json),json,
+                    payload -> new Response(503,body),protocol);
+            var call = evaluator.evaluate(problem,"reference",code).call();
+            assertThat(call.status()).isEqualTo("HTTP_503");
+            assertThat(call.responseSha256()).isEqualTo(Fixtures.hash(body));
+        }
+        var unavailable = new SourceEvaluator(new Standards(json),json,
+                payload -> { throw new IOException("offline"); },protocol);
+        var call = unavailable.evaluate(problem,"reference",code).call();
+        assertThat(call.status()).isEqualTo("CALL_FAILED");
+        assertThat(call.responseSha256()).isNull();
+        assertThatThrownBy(() -> new HybridEvaluator.Call("local","raw request",null,1,"OK"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

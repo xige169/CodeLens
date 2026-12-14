@@ -56,7 +56,8 @@
   </insert>
   <insert id="logCall">
     INSERT INTO llm_call_log(evaluation_id,model_name,prompt_version,request_body,response_body,elapsed_ms,status)
-    VALUES (#{id},#{call.model},#{prompt},#{call.request},#{call.response},#{call.elapsedMs},#{call.status})
+    VALUES (#{id},#{call.model},#{prompt},CONCAT('sha256:',#{call.requestSha256}),
+            CONCAT('sha256:',#{call.responseSha256}),#{call.elapsedMs},#{call.status})
   </insert>
   <update id="finish">
     UPDATE evaluation SET status=#{status},score_valid=(#{total} IS NOT NULL),total_score=#{total},
