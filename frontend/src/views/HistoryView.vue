@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArrowUpRight, Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
+import { ClipboardList, ArrowUpRight, Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
 import { query, request, teacher, useLoad } from '../api'
 import { dateTime, statuses, terminal, verdicts } from '../format'
 import type { Dictionary, HistoryRow, Page } from '../types'
@@ -13,7 +13,15 @@ import VerdictBadge from '../components/VerdictBadge.vue'
 const route = useRoute()
 const router = useRouter()
 const submissions = route.path === '/submissions'
+const triageAvailable = submissions && teacher.value && !route.query.submissionId
+const triage = triageAvailable && route.query.triage === '1'
+const buckets = [
+  { key: '', label: '全部末次' }, { key: 'HELP', label: '需要辅导' }, { key: 'REVIEW', label: '评测异常' },
+  { key: 'ACTIVE', label: '处理中' }, { key: 'PASSED', label: '执行通过' },
+]
+type HistoryPage = Page<HistoryRow> & { counts?: Record<string, number> }
 const fields = ['problemTitle','problemId','submissionId','status','verdict','scoreValid','errorCategory','startTime','endTime']
+if (triage) fields.push('bucket')
 if (teacher.value) fields.push('studentId','studentName')
 const applied = Object.fromEntries(fields.map(key => [key,String(route.query[key] || '')]))
 const filters = reactive({ ...applied })
@@ -21,11 +29,11 @@ const advanced = ref(!!(applied.scoreValid || applied.errorCategory || applied.s
 const invalid = computed(() => filters.startTime && filters.endTime && filters.startTime >= filters.endTime)
 const page = Number(route.query.page) || 1
 const path = route.path
-const listUrl = path + query({ ...applied, page, pageSize: 15 })
+const listUrl = (triage ? '/submissions/triage' : path) + query({ ...applied, page, pageSize: 15 })
 const updateFailed = ref(false)
 const { data, error, retry } = useLoad(async signal => {
   const [list, dictionary] = await Promise.all([
-    request<Page<HistoryRow>>(listUrl, 'GET', undefined, signal),
+    request<HistoryPage>(listUrl, 'GET', undefined, signal),
     request<Dictionary>('/error-categories', 'GET', undefined, signal),
   ])
   updateFailed.value = false
@@ -33,11 +41,11 @@ const { data, error, retry } = useLoad(async signal => {
 })
 
 watch(data, (value, _, cleanup) => {
-  if (!value?.list.items.some(row => !terminal(row.status))) return
+  if (!value?.list.counts?.ACTIVE && !value?.list.items.some(row => !terminal(row.status))) return
   const controller = new AbortController()
   const timer = setTimeout(async () => {
     try {
-      const list = await request<Page<HistoryRow>>(listUrl, 'GET', undefined, controller.signal)
+      const list = await request<HistoryPage>(listUrl, 'GET', undefined, controller.signal)
       if (!controller.signal.aborted) data.value = { ...value, list }
     } catch {
       if (!controller.signal.aborted) updateFailed.value = true
@@ -48,7 +56,7 @@ watch(data, (value, _, cleanup) => {
 
 function navigate(page = 1, values = applied) {
   const params = Object.fromEntries(Object.entries(values).map(([k,v]) => [k,v.trim()]).filter(([,v]) => v))
-  const target = { path, query: { ...params, page } }
+  const target = { path, query: { ...params, triage: triage ? '1' : undefined, page } }
   if (router.resolve(target).fullPath === route.fullPath) retry()
   else router.push(target)
 }
@@ -56,7 +64,7 @@ function navigate(page = 1, values = applied) {
 function reset() {
   for (const key of fields) filters[key] = ''
   advanced.value = false
-  router.push(path)
+  router.push(triage ? { path, query: { triage: '1' } } : path)
 }
 </script>
 
@@ -65,10 +73,28 @@ function reset() {
     <div class="between">
       <div>
         <h1>{{ submissions ? '提交记录' : '评测历史' }}</h1>
-        <p class="muted">{{ teacher ? '全部学生' : '我的记录' }} · {{ submissions ? '每次提交显示最新一轮评测结果' : '每轮评测独立保留，包含教师发起的复评' }}</p>
+        <p class="muted">{{ teacher ? '全部学生' : '我的记录' }} · {{ triage ? '每位学生同一道题、同一版本只显示所选时段内的最后一次提交' : submissions ? '每次提交显示最新一轮评测结果' : '每轮评测独立保留，包含教师发起的复评' }}</p>
       </div>
-      <button @click="retry"><RefreshCw />刷新</button>
+      <div class="actions">
+        <RouterLink v-if="triageAvailable" class="button" :class="{ primary: triage }"
+          :to="{path, query: { ...route.query, triage: triage ? undefined : '1', bucket: undefined, page: undefined }}">
+          <ClipboardList :size="17"/>{{ triage ? '返回全部提交' : '教学跟进' }}
+        </RouterLink>
+        <button @click="retry"><RefreshCw />刷新</button>
+      </div>
     </div>
+    <section v-if="triage && data?.list.counts" class="panel follow" aria-label="教学跟进">
+      <div class="between"><h2>教学跟进</h2><small>先取末次提交，再按条件筛选 · 数量跨所有分页</small></div>
+      <div class="buckets">
+        <button v-for="item in buckets" :key="item.key" :class="item.key"
+          :aria-pressed="applied.bucket === item.key" :disabled="!!invalid"
+          @click="navigate(1, { ...filters, bucket: item.key })">
+          <span>{{ item.label }}</span>
+          <strong>{{ item.key ? data.list.counts[item.key] : Object.values(data.list.counts).reduce((sum, n) => sum + n, 0) }}</strong>
+        </button>
+      </div>
+      <p class="muted">“需要辅导”仅统计评测完成但执行未通过的提交；部分完成或评测失败单列为异常。执行通过不等于满分。</p>
+    </section>
     <section class="panel">
       <form class="panel-head stack" @submit.prevent="!invalid && navigate(1,filters)">
         <div class="filter">
@@ -125,7 +151,9 @@ function reset() {
             </tr></thead>
             <tbody>
               <tr v-for="row in data.list.items" :key="row.id">
-                <td class="subject"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">{{ row.problemTitle }}</RouterLink></td>
+                <td class="subject"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">{{ row.problemTitle }}</RouterLink>
+                  <small v-if="triage" class="revision">v{{ row.revision }}</small>
+                </td>
                 <td v-if="teacher" class="author">
                   <span class="avatar">{{ row.studentName?.slice(0,1).toUpperCase() }}</span>{{ row.studentName }}
                 </td>
@@ -134,7 +162,10 @@ function reset() {
                 <td class="state"><span class="dot" :class="row.status"/>{{ statuses[row.status] }}</td>
                 <td class="source"><EvaluationModes :modes="row" /></td>
                 <td class="muted time" :title="dateTime(row.createdAt)">{{ dateTime(row.createdAt) }}</td>
-                <td class="detail"><RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">查看报告<ArrowUpRight :size="15" /></RouterLink></td>
+                <td class="detail">
+                  <RouterLink v-if="triage" :to="{ path, query: { studentId: row.studentId, problemId: row.problemId } }"
+                    class="attempts" :aria-label="row.studentName + ' 的同题历次提交'">同题历次</RouterLink>
+                  <RouterLink :to="'/evaluations/'+ (row.evaluationId ?? row.id)">查看报告<ArrowUpRight :size="15" /></RouterLink></td>
               </tr>
             </tbody>
           </table>
@@ -146,6 +177,32 @@ function reset() {
 </template>
 
 <style scoped>
+.actions { display:flex; gap:8px; white-space:nowrap; align-items:center }
+.follow { padding:20px 24px }
+.follow h2 { font-size:16px }
+.buckets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin:14px 0 10px }
+.buckets button { padding:10px 14px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px }
+.buckets strong { font-size:23px }
+.buckets .HELP strong { color:var(--amber) }
+.buckets .REVIEW strong { color:var(--red) }
+.buckets .PASSED strong { color:var(--green) }
+.buckets button[aria-pressed=true] { border-color:var(--blue); background:var(--tint); color:var(--blue); box-shadow:inset 0 0 0 1px var(--blue) }
+.revision { display:inline-block; margin-left:5px; font-size:11px }
+.detail .attempts { color:var(--muted); font-size:12px; margin-right:10px }
+@media(max-width:1180px) {
+  .detail .attempts { display:block; margin:0 0 4px }
+  .buckets button { flex-direction:column; padding:9px }
+}
+@media(max-width:690px) {
+  .actions { white-space:nowrap }
+  .actions a,.actions button { min-height:36px; padding:6px 9px; font-size:13px }
+  .follow { padding:14px }
+  .buckets { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
+  .buckets button { flex-direction:row; padding:6px 12px }
+  .buckets button:first-child { grid-column:1/-1 }
+  .buckets strong { font-size:19px }
+  .detail .attempts { margin-bottom:5px }
+}
 h1 + p { margin-top:6px }
 .panel { overflow:hidden }
 .panel-head { gap:16px }
@@ -196,7 +253,7 @@ tr:last-child td { border:0 }
   .filter .field-icon,.filter > input[type=search] { grid-column:1/-1 }
   .filter button { grid-column:1/-1 }
   .more { grid-template-columns:minmax(0,1fr) }
-  .stack > .between { align-items:start; gap:8px; flex-wrap:nowrap }
+  .stack > .between { align-items:start; gap:8px; flex-wrap:wrap }
   .stack > .between > button { flex:none; padding:7px 10px }
   .author .avatar { display:none }
   .verdict { justify-self:start }
