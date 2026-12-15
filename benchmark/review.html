@@ -76,6 +76,7 @@ footer label { display:flex; gap:8px; align-items:center }
   </div>
 </header>
 <main>
+  <p id="scope" class="badge" hidden></p>
   <nav>
     <select id="filter" aria-label="按题目筛选"><option value="">全部题目</option></select>
     <select id="state" aria-label="标注状态"><option value="">全部状态</option><option value="todo">待标注</option><option value="done">已完成</option></select>
@@ -142,7 +143,8 @@ footer label { display:flex; gap:8px; align-items:center }
 const $ = id => document.getElementById(id)
 const db = JSON.parse($('dataset').textContent)
 const { samples, facts, problems, standards, datasetSha256 } = db
-const key = 'codelens-review-' + datasetSha256
+const scope = db.assignment
+const key = 'codelens-review-' + datasetSha256 + (scope ? '-' + scope.sampleIds.join('.') : '')
 const ids = Object.keys(samples).map(Number)
 let current, list, rows = {}, drafts = {}
 function node(kind, value) {
@@ -361,6 +363,12 @@ $('form').onsubmit = event => {
   $('notice').textContent='已确认样本 #'+row.sampleId+'。请定期导出。'
 }
 $('version').textContent = db.manifest.version+' · 评分标准 '+standards.version
+if (scope) {
+  const label = {pilot:'分层试标', problems:'整题分工', samples:'指定样本复核'}[scope.selection]
+  $('scope').textContent = label+' · '+Object.keys(problems).length+' 题 / '+ids.length+' 份 · 合成样本，仅统计本包进度'
+  $('scope').hidden = false
+  $('filter').options[0].textContent='本包全部题目'
+}
 for (const p of Object.values(problems)) $('filter').add(new Option(p.id+' · '+p.title,p.id))
 $('filter').onchange = $('state').onchange = () => select()
 $('prev').onclick = () => render(list[list.indexOf(current)-1])

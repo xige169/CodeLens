@@ -32,6 +32,21 @@ python3 benchmark/tool.py review
 4. 标注一个主结论、可选的附加错误及潜在问题。已确认的执行错误应引用失败用例。优先已确认的具体执行根因，再考虑 UNKNOWN_ERROR。按关联的不同失败用例数降序、最早失败的执行位置升序选择，同序保留诊断顺序。用例编号不代表执行顺序。潜在问题只能作为附加标签。全部通过仍可标注风格问题，无明确问题时选 `NO_ERROR / NONE`。
 5. 点击「确认标注并继续」。草稿暂存在浏览器中，导出只包含已确认的样本。勾选独立审核声明后导出 JSON，定期备份。导入进度会替换本机的草稿与已完成记录。
 
+## 按分工导出离线标注页
+
+不必把全部 500 份发给每个人。协调人从仓库根目录任选以下方式，新目录中会生成 `review.html` 和 `assignment.json`。只把页面交给获授权的标注人，自己保留原清单。
+
+```sh
+python3 benchmark/review_pack.py create --pilot 42 --out benchmark/work/pilot42
+python3 benchmark/review_pack.py create --problems 2 3 --out benchmark/work/team-b
+python3 benchmark/review_pack.py create --samples 1001 1002 --out benchmark/work/adjudication
+python3 benchmark/review_pack.py check benchmark/work/pilot42/assignment.json benchmark/work/returned.json
+```
+
+- `--pilot` 用非负整数作种子。在每档难度中，取 `SHA-256(候选清单散列:种子:题号)` 最小的一整题。v1 种子 42 选中 1、40、43 题，共 30 份。先定种子再标注；这是校准工作量的合成试标，不是学生数据、训练测试划分或正式实验结果。
+- `--problems` 按完整题目分工，`--samples` 可只发第三人需要复核的样本。页面只嵌入所选源码与执行证据、相关题目（含参考解与隐藏用例）、标准和清单元数据，不含模型结论、人工答案或其他样本代码。这里是人工证据审核，**不是**纯模型盲测。不同样本范围分开暂存；同一范围双评仍须使用不同设备或浏览器配置文件。
+- 导出格式与全量标注页一致。末条命令中的 `returned.json` 换成一人实际导出的包；逐份复用标注校验，再核对是否恰好交齐，缺漏和范围外编号会报错。清单不含源码，不是签名，不能证明身份或防止整包替换。未完成时仍可用 `tool.py check` 校验部分进度。两位标注人回收包分开核对后再运行双评；试标如用于调整标准，不能直接当作最终独立标注。
+
 ## 可选：独立双评与第三人复核
 
 单人分工时按下文直接校验。要评估人工标准的一致性时，先确定双评范围（例如按难度抽取若干完整题目），再由两人分别使用**不同浏览器配置文件或设备**，独立标注相同的样本。不要共享本地草稿或导入对方的进度。各自保留原始导出包，双方交卷后由协调人运行：
