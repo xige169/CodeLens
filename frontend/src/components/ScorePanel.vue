@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, nextTick } from 'vue'
-import { CircleCheck, CircleMinus, ChartNoAxesCombined, ChartSpline, ArrowUpRight, X } from '@lucide/vue'
+import { CircleCheck, CircleMinus, ChartSpline, ArrowUpRight, X } from '@lucide/vue'
 import { request, message, query } from '../api'
 import { dateTime, dimensions } from '../format'
 import type { Dimension, Report, Standards, Page, HistoryRow, Submission } from '../types'
 
 const props = defineProps<{ report: Report, submission: Submission, rows: Dimension[], rules: Standards | null }>()
+const activeAxis = ref<number>()
 const score = computed(() => props.report.scoreValid ? props.report.totalScore : null)
 const items = computed(() => Object.entries(dimensions).flatMap(([name, title]) => {
   const row = props.rows.find(d => d.dimension === name)
@@ -72,6 +73,16 @@ async function compare(id?: number) {
   } finally { fetching.value = false }
 }
 
+const evidence = ref<HTMLDetailsElement>()
+async function showBasis(index:number) {
+  if (!evidence.value) return
+  evidence.value.open = true
+  await nextTick()
+  const target = evidence.value.querySelectorAll<HTMLElement>('.basis')[index]
+  target?.focus({preventScroll:true})
+  target?.scrollIntoView({block:'nearest'})
+}
+
 function basis(row: Dimension) {
   if (row.score == null) return ['未评分']
   if (row.dimension === 'correctness' || row.dimension === 'boundary') {
@@ -93,6 +104,12 @@ function basis(row: Dimension) {
 
 <template>
   <section class="panel scoring">
+    <div class="between heading">
+      <h2>分项成绩</h2>
+      <div v-if="!comparing && complete && score!==null" class="compare-action">
+        <button class="link" @click="compare()"><ChartSpline/>对比历史成绩</button>
+      </div>
+    </div>
     <div v-if="comparing" ref="comparePanel" class="comparison" aria-live="polite">
       <div class="between">
         <h3 class="row"><ChartSpline :size="18"/>历史成绩对比</h3>
@@ -113,18 +130,14 @@ function basis(row: Dimension) {
       </div>
       <p v-else class="muted">在此前最近 100 轮有效评测中，没有相同题目版本、评分规则和评测模式的记录。</p>
     </div>
-    <div class="scores" :class="{ compact: !complete }">
-      <div class="summary">
-        <div class="row"><ChartNoAxesCombined :size="18" />{{ score === null ? '无综合评分' : '综合得分' }}</div>
-        <div class="number"><strong data-testid="total-score">{{ score ?? '—' }}</strong><span v-if="score !== null"> / 100</span></div>
-        <div v-if="report.testSummary && report.verdict !== 'CE'" class="counts">
-          <div v-for="(group,i) in [{name:'普通用例',pass:report.testSummary.normalPassed,total:report.testSummary.normalTotal},{name:'边界用例',pass:report.testSummary.boundaryPassed,total:report.testSummary.boundaryTotal}]" :key="i" class="row">
-            <component :is="group.pass===group.total ? CircleCheck : CircleMinus" :size="16"/>
-            {{ group.name }}<b>{{ group.pass }} / {{ group.total }}</b>
-          </div>
+    <div class="scores">
+      <div v-if="report.testSummary && report.verdict !== 'CE'" class="counts">
+        <div v-for="(group,i) in [{name:'普通用例',pass:report.testSummary.normalPassed,total:report.testSummary.normalTotal},{name:'边界用例',pass:report.testSummary.boundaryPassed,total:report.testSummary.boundaryTotal}]" :key="i" class="row">
+          <component :is="group.pass===group.total ? CircleCheck : CircleMinus" :size="16"/>
+          {{ group.name }}<b>{{ group.pass }} / {{ group.total }}</b>
         </div>
-        <span v-else>未执行测试</span>
       </div>
+
       <div v-if="complete" class="chart">
         <svg viewBox="0 0 340 264" role="img" aria-label="四维得分雷达图，各轴按该项满分归一化">
           <defs>
@@ -139,35 +152,33 @@ function basis(row: Dimension) {
           </g>
           <g class="unfold">
             <polygon :points="points" stroke="#08988a" stroke-width="2.5" stroke-linejoin="round" fill="url(#area)"/>
-            <circle v-for="([x,y],i) in vertices" :key="i" :cx="x" :cy="y" r="4.8" fill="#fff" stroke="#008a7d" stroke-width="2.5">
+            <circle v-for="([x,y],i) in vertices" :key="i" :cx="x" :cy="y" :r="activeAxis===i ? 8 : 4.8" :fill="activeAxis===i ? '#ffc468' : '#fff'" stroke="#008a7d" stroke-width="2.5">
               <title>{{ items[i].title }} {{ items[i].score }} / {{ items[i].maximum }}</title>
             </circle>
           </g>
           <polygon v-if="comparing && reference.length" class="overlay" :points="overlay" stroke="#ec9334" stroke-linejoin="round"
             stroke-width="2.5" fill="#eca13a12" stroke-dasharray="5 4"/>
-          <text v-for="(item,i) in items" :key="item.dimension" :x="axisLabels[i][0]" :y="axisLabels[i][1]" text-anchor="middle" fill="#36515b" font-size="13" font-weight="650">{{ item.title }}</text>
+          <text v-for="(item,i) in items" :key="item.dimension" :x="axisLabels[i][0]" :y="axisLabels[i][1]" text-anchor="middle" :class="{highlighted:activeAxis===i}" fill="#36515b" font-size="13" font-weight="650">{{ item.title }}</text>
         </svg>
       </div>
       <div v-if="report.verdict === 'CE'" class="no-score"><h2>先解决编译错误</h2><p>编译未通过，本轮不计入分数。请从编译器报告的第一处错误开始修改。</p></div>
       <div v-else class="metrics dimensions">
-        <div v-for="(item,i) in items" :key="item.dimension" class="metric">
-          <div class="between"><span>{{ item.title }}
+        <div v-for="(item,i) in items" :key="item.dimension" class="metric"
+          @mouseenter="activeAxis=i" @mouseleave="activeAxis=undefined" @focusin="activeAxis=i" @focusout="activeAxis=undefined">
+          <button class="between" :aria-label="item.title+'评分依据'" @click="showBasis(i)"><span>{{ item.title }}
               <small v-if="comparing && item.score!==null && reference[i]?.score!=null" class="delta"
                 :class="{down: item.score < reference[i].score!}">{{ change(item.score,reference[i].score!) }}</small>
             </span>
             <span class="muted"><b>{{ item.score ?? '—' }}</b> / {{ item.maximum }}</span>
-          </div>
+          </button>
           <div class="track"><div v-if="item.score != null" :style="{width: (100 * item.score / item.maximum)+'%'}" /></div>
         </div>
       </div>
     </div>
-    <div v-if="!comparing && complete && score!==null" class="compare-action">
-      <button class="link" @click="compare()"><ChartSpline/>对比历史成绩</button>
-    </div>
-    <details v-if="report.verdict !== 'CE'">
+    <details ref="evidence" v-if="report.verdict !== 'CE'">
       <summary>查看评分依据</summary>
       <div class="stack">
-        <div v-for="item in items" :key="item.dimension">
+        <div v-for="item in items" :key="item.dimension" class="basis" tabindex="-1">
           <h3>{{ item.title }}</h3>
           <p v-for="(line,i) in basis(item)" :key="i" class="muted">{{ line }}</p>
         </div>
@@ -178,8 +189,9 @@ function basis(row: Dimension) {
 
 <style scoped>
 .scoring { overflow:hidden }
-.compare-action { position:relative; height:0; text-align:right }
-.compare-action button { margin:15px 25px 0 0 }
+.heading { padding:15px 20px; border-bottom:1px solid var(--line); gap:8px }
+.heading h2 { font-size:17px }
+.compare-action button { font-size:13px }
 .comparison { scroll-margin-top:16px; animation:enter .25s ease; background:var(--paper); padding:14px 22px; display:grid; gap:10px; border-bottom:1px solid var(--line) }
 .comparison .pick select { font-size:13px; max-width:100% }
 .key { gap:12px 18px; font-size:13px }
@@ -188,56 +200,41 @@ function basis(row: Dimension) {
 .delta { font-size:12px; color:var(--green); font-weight:700; margin-left:5px }
 .down { color:var(--red) }
 .overlay { animation:unfold .65s ease both; transform-origin:170px 132px }
-@media(max-width:525px) {
-  .compare-action button { margin-right:13px; font-size:12px; gap:4px }
-  .comparison { padding:12px 15px }
-  .key { gap:7px; font-size:12px }
-  .metrics .metric:has(.delta) .between { display:grid; grid-template-columns:1fr }
-}
-.scores { display:grid; grid-template-columns:minmax(202px,25%) minmax(245px,1fr) minmax(225px,32%); padding:17px; align-items:center; gap:clamp(14px,2vw,30px) }
-.scores.compact { grid-template-columns:minmax(210px,28%) 1fr }
-.summary { position:relative; overflow:hidden; align-self:stretch; border-radius:16px; background:linear-gradient(90deg,#051c35ed,#0418326e),url(/scenes/valley-night.webp) 90% center / cover; color:#edfaff; padding:20px; display:flex; flex-direction:column; justify-content:center; gap:10px }
-.number { animation:enter .5s var(--ease) }
-.summary > div { position:relative }
-.summary svg { color:#7df2cb }
-.number { display:flex; gap:9px; align-items:baseline }
-.number strong { font-size:clamp(46px,4.4vw,68px); line-height:1.24; color:white; letter-spacing:-.055em; font-weight:800 }
-.counts { padding-top:15px; border-top:1px solid #ffffff29; display:grid; gap:10px; font-size:13px }
-.counts b { margin-left:auto; color:white }
-.chart svg { display:block; width:100%; height:224px }
+.scores { display:flex; flex-direction:column; gap:14px; padding:18px 22px }
+.counts { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:13px; color:var(--subink) }
+.counts .row { gap:6px }
+.counts svg { color:var(--blue) }
+.counts b { font:650 13px var(--mono); color:var(--ink) }
+.chart svg { width:100%; height:208px; display:block }
 .unfold { transform-origin:170px 132px; animation:unfold 1.05s cubic-bezier(.19,.89,.24,1.15) both }
 @keyframes unfold { from { transform:scale(.015); opacity:.15 } to { transform:scale(1); opacity:1 } }
-.metrics { display:grid; gap:12px; padding-right:12px }
-.metric .between { font-weight:600; margin-bottom:7px }
-.metric b { font-size:17px; color:var(--ink) }
+.metrics { display:grid; gap:12px }
+.metric .between { padding:0; min-height:25px; width:100%; border:none; background:none; font-weight:600; margin-bottom:6px; color:var(--ink) }
+.metric button:hover,.metric button:focus-visible { color:var(--blue); background:none }
+.metric button:hover > span:first-child { text-decoration:underline; text-underline-offset:4px }
+.chart circle { transition:r .25s var(--ease),fill .2s }
+.chart .highlighted { font-weight:850; fill:var(--blue) }
+.basis { border-radius:8px; padding:8px; scroll-margin-block:14px }
+.basis:focus { background:var(--tint); outline:1px solid var(--blue) }
+.metric b { font:700 16px var(--mono); color:var(--ink) }
 .track { height:7px; border-radius:9px; background:var(--track) }
 .track div { height:100%; border-radius:inherit; background:var(--dimension); transform-origin:left; animation:grow .68s var(--ease) both }
 .metric:nth-child(2) .track div { animation-delay:80ms }
 .metric:nth-child(3) .track div { animation-delay:160ms }
 .metric:nth-child(4) .track div { animation-delay:240ms }
 @keyframes grow { from { transform:scaleX(0) } }
-.no-score { padding:22px }
 .no-score p { margin-top:10px; color:var(--muted) }
 details { border:0; border-top:1px solid var(--line); border-radius:0; padding:0 10px; color:var(--blue) }
-details .stack { color:var(--ink); grid-template-columns:repeat(2,minmax(0,1fr)); padding-bottom:22px }
-@media(max-width:890px) {
-  .scores { grid-template-columns:1fr 1fr }
-  .scores:not(.compact) .metrics { grid-column:1/-1; grid-template-columns:1fr 1fr; padding:0 }
+details .stack { color:var(--ink); gap:14px; padding-bottom:22px }
+.no-score { padding:4px }
+@media(max-width:820px) {
+  .scores { display:grid; align-items:center; grid-template-columns:1fr 1fr }
+  .counts,.no-score,.metrics:only-child,.counts+.metrics { grid-column:1/-1 }
 }
-@media(max-width:640px) {
-  .scores,.scores.compact { grid-template-columns:minmax(0,1fr); padding:14px }
-  .summary { display:grid; grid-template-columns:1fr auto; padding:16px; gap:4px 12px; align-items:center }
-  .number { grid-column:1; gap:5px }
-  .number strong { font-size:36px }
-  .number { font-size:12px }
-  .counts,.summary > span { grid-row:1/3; grid-column:2; border:0; padding:0 }
-  .counts .row { gap:5px; font-size:12px }
-  .counts svg { display:none }
-  .counts b { min-width:32px }
-  .chart svg { height:192px }
-  .metric .between { gap:3px; font-size:12px }
-  .metric b { font-size:14px }
-  .no-score { padding:6px }
-  details .stack { grid-template-columns:minmax(0,1fr) }
+@media(max-width:580px) {
+  .scores { display:flex; align-items:stretch; padding:14px 18px }
+  .chart svg { height:184px }
+  .comparison { padding:12px 15px }
+  .key { gap:7px; font-size:12px }
 }
 </style>

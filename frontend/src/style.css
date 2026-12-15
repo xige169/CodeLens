@@ -1,5 +1,5 @@
 :root {
-  --paper:#f3f7f6; --surface:#fff; --line:#dfe8e6; --edge:#cedddc;
+  --paper:#f8f7f0; --surface:#fff; --line:#dde3da; --edge:#cedddc;
   --ink:#103742; --subink:#335360; --muted:#5d737b;
   --blue:#007970; --action:#007c70; --on-action:#fff; --tint:#def4ec;
   --green:#15734c; --amber:#9d5611; --red:#b53835;
@@ -70,16 +70,33 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:14px 17px; backgroun
 /* Top navigation */
 .bar,.brand,nav,nav a,.account,.row,.between,.back,.tabs { display:flex; align-items:center; gap:10px }
 .wrap { width:min(1240px,92%); margin:auto }
-.app-header { background:var(--surface); border-bottom:1px solid var(--line) }
-.bar { min-height:74px }
+.shell {
+  --mast:88px; --vista:clamp(304px,24vw,408px);
+  --sky:#d3f6ee; --painting:url(/scenes/train.webp);
+  position:relative; min-height:100svh; isolation:isolate; background:linear-gradient(var(--sky),transparent 410px),var(--paper);
+}
+.faculty { --painting:url(/scenes/studio.webp) }
+.dark .shell { --sky:#102c42; --painting:url(/scenes/train-night.webp) }
+.dark .faculty { --painting:url(/scenes/studio-night.webp) }
+.shell::before { content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; background:url(/contours.svg) center top / 820px auto; opacity:.053 }
+.shell.station { background:var(--paper) }
+.app-header { position:relative; padding-top:18px; min-height:var(--mast); z-index:2 }
+.bar {
+  background:color-mix(in srgb,var(--surface) 87%,transparent); backdrop-filter:blur(20px);
+  min-height:68px; padding:0 17px 0 22px; border:1px solid color-mix(in srgb,var(--surface) 75%,var(--edge)); border-radius:36px;
+  box-shadow:0 6px 24px #1037420d,0 2px 3px #10374208;
+}
 .brand,.brand:hover { font-size:23px; letter-spacing:-.055em; font-weight:850; color:var(--ink) }
 .brand img { width:40px; transition:transform .5s var(--ease) }
 .brand:hover img { transform:rotate(-10deg) }
-nav { align-self:stretch; gap:clamp(14px,2vw,36px); margin-left:clamp(20px,3vw,46px) }
-nav a { color:var(--muted); align-self:stretch; position:relative; gap:7px; font-size:15px; white-space:nowrap }
-nav a:hover,nav a.active { color:var(--blue) }
-nav a::after,.tabs button::after { content:""; position:absolute; bottom:0; inset-inline:0; height:3px; background:var(--blue); border-radius:4px 4px 0 0; transform:scaleX(0); transition:transform .38s var(--ease) }
-nav a.active::after,.tabs button.active::after { transform:scaleX(1) }
+nav { gap:3px; margin-left:clamp(8px,1.6vw,32px) }
+nav a { color:var(--muted); position:relative; gap:7px; font-size:14px; padding:10px clamp(10px,1vw,18px); border-radius:50px; white-space:nowrap }
+nav a:hover { background:var(--tint); color:var(--blue) }
+nav a.active { background:var(--ink); color:var(--surface) }
+nav a.active svg { animation:spin-in .52s var(--ease) }
+@keyframes spin-in { from { transform:rotate(-32deg) scale(.7) } }
+.tabs button::after { content:""; position:absolute; bottom:0; inset-inline:0; height:3px; background:var(--blue); border-radius:4px 4px 0 0; transform:scaleX(0); transition:transform .38s var(--ease) }
+.tabs button.active::after { transform:scaleX(1) }
 nav svg { transition:transform .38s var(--ease) }
 nav a:hover svg { transform:translateY(-2px) rotate(-8deg) }
 .account { padding-left:18px; border-left:1px solid var(--line); gap:9px }
@@ -87,7 +104,8 @@ nav a:hover svg { transform:translateY(-2px) rotate(-8deg) }
 .account strong { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:8vw }
 .account small { font-size:11px }
 .avatar { display:inline-grid; place-items:center; background:#ffebca; color:#974a14; font-size:16px; font-weight:800; width:36px; height:36px; border-radius:50%; flex:none }
-.page { padding:28px 0 64px }
+.page { position:relative; padding:24px 0 64px }
+.station .page { padding-top:0 }
 .page:has(.workspace) { padding-block:20px }
 .page > .stack,.page > .panel,.tabs + div { animation:enter .4s var(--ease) }
 @keyframes enter { from { opacity:0; transform:translateY(11px) } }
@@ -136,22 +154,27 @@ html:has(dialog[open]) { overflow:hidden }
 .dark .chart svg > g:first-of-type { stroke:#7293a1 }
 .dark .chart svg > g:first-of-type path { fill-opacity:.035 }
 .dark .chart .unfold polygon { stroke:#66eace }
-@media(max-width:1100px) {
+@media(max-width:1220px) {
   .wrap { width:94% }
-  .bar { gap:5px }
+  .bar { gap:5px; padding-inline:14px }
   .account { padding-left:10px }
-  nav { gap:14px; margin-left:14px }
-  nav a { font-size:14px }
+  nav { gap:1px; margin-left:8px }
+  nav a { font-size:14px; padding-inline:8px }
+}
+@media(min-width:961px) and (max-width:1050px) {
+  .account .avatar { display:none }
 }
 @media(max-width:960px) {
-  .bar { flex-wrap:wrap; padding-top:11px }
+  .shell { --mast:126px; --vista:337px }
+  .app-header { padding-top:10px }
+  .bar { flex-wrap:wrap; padding:9px 12px; border-radius:24px }
   .bar .brand { font-size:20px; gap:7px }
   .brand img { width:34px }
   .account { gap:7px }
   .account strong { max-width:25vw; font-size:13px }
   .account .avatar { display:none }
   nav { order:1; margin:0; width:100%; gap:2px; justify-content:space-around }
-  nav a { padding:12px 0; justify-content:center; flex:1 }
+  nav a { padding:9px 0; justify-content:center; flex:1 }
   .page { padding-top:18px }
 }
 @media(max-width:760px) {
@@ -166,7 +189,9 @@ html:has(dialog[open]) { overflow:hidden }
   .panel { border-radius:15px }
   .tabs { justify-content:space-between; gap:12px; padding:0 12px }
   .tabs button { font-size:13px; padding-block:14px }
-  nav a { flex-direction:column; gap:4px; font-size:12px; padding-block:8px }
+  nav a { flex-direction:column; gap:3px; font-size:12px; padding-block:6px; border-radius:15px }
+  .bar { padding:9px 7px 7px }
+  .shell { --mast:123px; --vista:316px }
   .account strong { max-width:18vw }
 }
 @media(max-width:380px) {

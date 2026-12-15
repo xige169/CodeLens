@@ -6,7 +6,6 @@ import { dateTime, difficulties, simulated, statuses, verdicts } from '../format
 import { resume } from '../practice'
 import type { Exercise, HistoryRow, Page } from '../types'
 import LoadState from './LoadState.vue'
-import TopicIcon from './TopicIcon.vue'
 import VerdictBadge from './VerdictBadge.vue'
 
 const props = defineProps<{ problem: Exercise }>()
@@ -32,7 +31,7 @@ const history = computed(() => ({ path:'/submissions', query:{problemId:props.pr
       </div>
       <div class="body stack">
         <div class="row title">
-          <TopicIcon :title="problem.title" /><h2 id="drawer-title">{{ problem.title }}</h2>
+          <h2 id="drawer-title">{{ problem.title }}</h2>
           <span class="badge">{{ difficulties[problem.difficulty] || problem.difficulty }}</span>
         </div>
         <div class="muted row"><Clock3 :size="15"/>{{ problem.timeLimitMs }} ms <Cpu :size="15"/>{{ problem.memoryMb }} MB</div>

@@ -1,0 +1,51 @@
+.collection { display:grid; grid-template-columns:230px minmax(0,1fr); align-items:start; gap:clamp(22px,3vw,48px) }
+.collection .side { position:sticky; top:18px; display:grid; gap:18px; min-width:0 }
+.collection .index { min-width:0; scroll-margin-top:14px }
+.collection .rail { position:relative; display:grid; gap:4px }
+.collection .rail button { border:0; border-radius:13px; min-height:44px; justify-content:flex-start; padding:10px 16px; gap:12px; background:none; color:var(--subink); white-space:nowrap; position:relative }
+.collection .rail button:hover { color:var(--blue); background:var(--surface) }
+.collection .rail button[aria-pressed=true] { background:var(--ink); color:var(--surface) }
+.collection .rail button span { font:600 12px var(--mono); margin-left:auto; opacity:.85 }
+.collection .rail button[aria-pressed=true] svg { animation:pop .36s var(--ease) }
+@keyframes pop { from { transform:scale(.6) rotate(-30deg) } }
+.collection .tools { display:flex; gap:10px; align-items:center; margin-bottom:10px; position:sticky; top:0; padding-block:8px; background:color-mix(in srgb,var(--paper) 90%,transparent); backdrop-filter:blur(12px); z-index:1; border-radius:14px }
+.collection .tools input,.collection .tools select { background:var(--surface); border-radius:13px; min-height:42px }
+.collection .tools .field-icon { flex:1; min-width:0 }
+.collection .tools select { width:auto; font-size:13px }
+.collection .tools kbd { position:absolute; right:12px; background:var(--paper); border:1px solid var(--line); color:var(--muted); padding:1px 6px; font:12px var(--mono); border-radius:5px }
+.collection .tools .icon { position:absolute; right:4px }
+.collection .tools input { padding-right:36px }
+.collection .sheet { background:var(--surface); border-radius:20px; box-shadow:var(--shadow); border:1px solid var(--line) }
+.collection .position { font:600 13px var(--mono); color:var(--muted); font-variant-numeric:tabular-nums }
+.collection .sheet > :first-child { border-top-left-radius:inherit; border-top-right-radius:inherit }
+.collection .sheet > :last-child { border-bottom-left-radius:inherit; border-bottom-right-radius:inherit }
+.collection .sheet > * + * { border-top:1px solid var(--line) }
+.collection .sheet > :hover,.collection .sheet > :focus-within,.collection .sheet > .opened { background:var(--card-wash) }
+.collection .fold { display:grid; grid-template-rows:0fr; transition:grid-template-rows .32s var(--ease) }
+.collection .opened .fold { grid-template-rows:1fr }
+.collection .fold > div { overflow:hidden }
+.collection .open svg { transition:transform .3s var(--ease) }
+.collection .open[aria-expanded=true] svg { transform:rotate(180deg) }
+.collection .go { display:inline-flex; align-items:center; justify-content:flex-end; gap:7px; font-size:13px; min-height:36px; white-space:nowrap }
+.collection .go svg { width:16px; transition:transform .24s var(--ease) }
+.collection .go:hover svg { transform:translateX(4px) }
+@media(max-width:1000px) {
+  .collection { grid-template-columns:184px minmax(0,1fr); gap:18px }
+}
+@media(max-width:800px) {
+  .collection { grid-template-columns:minmax(0,1fr); gap:5px }
+  .collection .side { position:static; gap:8px }
+  .collection .rail { display:flex; justify-content:space-between }
+  .collection .rail button { padding:8px; font-size:13px; gap:6px; min-height:36px; justify-content:center; flex:auto }
+  .collection .rail button span { margin-left:0 }
+}
+@media(max-width:580px) {
+  .collection .rail { gap:1px }
+  .collection .rail button { padding:7px 3px; border-radius:10px }
+  .collection .rail button span,.collection .rail button svg,.collection .tools kbd { display:none }
+  .collection .tools { gap:6px; margin-bottom:4px }
+  .collection .tools select { font-size:12px; padding:5px; max-width:87px }
+  .collection .tools input { padding-inline:32px }
+  .collection .tools .field-icon > svg { left:9px }
+  .collection .go { gap:4px }
+}

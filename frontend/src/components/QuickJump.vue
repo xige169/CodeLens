@@ -114,8 +114,8 @@ dialog::backdrop { background:#0a233368; backdrop-filter:blur(5px) }
 [role=option] span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 [role=option][aria-selected=true] { background:var(--tint); color:var(--blue) }
 footer { padding:12px 21px; border-top:1px solid var(--line); font-size:12px }
-@media(max-width:1280px) { kbd { display:none } }
-@media(max-width:1210px) {
+@media(max-width:1340px) { kbd { display:none } }
+@media(max-width:1260px) {
   .jump span,kbd { display:none }
   .jump { background:transparent; padding:7px; width:34px }
   .jump svg { width:19px; height:19px }

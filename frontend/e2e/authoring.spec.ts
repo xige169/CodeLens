@@ -158,3 +158,21 @@ test('教师批量导入真实保存后可发布，学生只能读取公开样�
     await student.close()
   }
 })
+
+test('折叠和按编号定位不改公开范围，快捷键只保存当前页签', async ({ page }) => {
+  const { writes } = await edit(page)
+  await page.getByText('题面信息').click()
+  await page.getByLabel('题目名称').fill('未保存题面')
+  await page.getByText(/测试用例 \(/).click()
+  await page.getByText('添加用例').click()
+  await page.getByLabel('输入数据').last().fill('2')
+  await page.getByText('全部收起').click()
+  await expect(page.getByLabel('输入数据').last()).toBeHidden()
+  await page.getByLabel('跳转到用例 2').click()
+  await expect(page.getByLabel('输入数据').last()).toBeFocused()
+  await page.keyboard.press('Control+s')
+  await expect(page.getByRole('status')).toContainText('已保存')
+  expect(writes).toEqual([[normal, {kind:'NORMAL', inputData:'2', expectedOutput:'', visible:false, feature:''}]])
+  await page.getByText('题面信息').click()
+  await expect(page.getByLabel('题目名称')).toHaveValue('未保存题面')
+})

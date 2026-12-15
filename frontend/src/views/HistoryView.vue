@@ -55,6 +55,12 @@ watch(data, (value, _, cleanup) => {
   cleanup(() => { clearTimeout(timer); controller.abort() })
 })
 
+const totals = computed(() => {
+  const counts = data.value?.list.counts ?? {}
+  const all = Object.values(counts).reduce((sum,n) => sum+n,0)
+  return buckets.map(item => ({ ...item, count:item.key ? counts[item.key] : all }))
+})
+
 function navigate(page = 1, values = applied) {
   const params = Object.fromEntries(Object.entries(values).map(([k,v]) => [k,v.trim()]).filter(([,v]) => v))
   const target = { path, query: { ...params, triage: triage ? '1' : undefined, page } }
@@ -86,11 +92,12 @@ function reset() {
     <section v-if="triage && data?.list.counts" class="panel follow" aria-label="教学跟进">
       <div class="between"><h2>教学跟进</h2><small>先取末次提交，再按条件筛选 · 数量跨所有分页</small></div>
       <div class="buckets">
-        <button v-for="item in buckets" :key="item.key" :class="item.key"
+        <button v-for="item in totals" :key="item.key" :class="item.key"
           :aria-pressed="applied.bucket === item.key" :disabled="!!invalid"
           @click="navigate(1, { ...filters, bucket: item.key })">
           <span>{{ item.label }}</span>
-          <strong>{{ item.key ? data.list.counts[item.key] : Object.values(data.list.counts).reduce((sum, n) => sum + n, 0) }}</strong>
+          <strong>{{ item.count }}</strong>
+          <i aria-hidden="true"><i :style="{transform:'scaleX('+(totals[0].count ? item.count/totals[0].count : 0)+')'}"/></i>
         </button>
       </div>
       <p class="muted">“需要辅导”仅统计评测完成但执行未通过的提交；部分完成或评测失败单列为异常。执行通过不等于满分。</p>
@@ -158,8 +165,8 @@ function reset() {
                   <span class="avatar">{{ row.studentName?.slice(0,1).toUpperCase() }}</span>{{ row.studentName }}
                 </td>
                 <td class="verdict"><VerdictBadge :verdict="row.verdict" /></td>
-                <td class="points"><strong>{{ row.scoreValid ? row.totalScore : '—' }}</strong></td>
-                <td class="state"><span class="dot" :class="row.status"/>{{ statuses[row.status] }}</td>
+                <td class="points"><strong :key="row.totalScore ?? 'missing'">{{ row.scoreValid ? row.totalScore : '—' }}</strong></td>
+                <td class="state"><span :key="row.status" class="dot" :class="row.status"/>{{ statuses[row.status] }}</td>
                 <td class="source"><EvaluationModes :modes="row" /></td>
                 <td class="muted time" :title="dateTime(row.createdAt)">{{ dateTime(row.createdAt) }}</td>
                 <td class="detail">
@@ -181,7 +188,14 @@ function reset() {
 .follow { padding:20px 24px }
 .follow h2 { font-size:16px }
 .buckets { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin:14px 0 10px }
-.buckets button { padding:10px 14px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px }
+.buckets button { padding:12px; display:grid; grid-template-columns:1fr auto; text-align:left; gap:6px; border-color:transparent; background:var(--paper) }
+.buckets button > i { grid-column:1/-1; width:100%; background:var(--edge); border-radius:8px; height:6px }
+.buckets i i { background:var(--bucket,var(--blue)); transform-origin:left; display:block; height:100%; border-radius:inherit; animation:grow .6s var(--ease) both }
+.buckets .HELP { --bucket:#de9830 }
+.buckets .REVIEW { --bucket:#dc6355 }
+.buckets .ACTIVE { --bucket:#468fc8 }
+.buckets .PASSED { --bucket:#22a880 }
+@keyframes grow { from { transform:scaleX(0) } }
 .buckets strong { font-size:23px }
 .buckets .HELP strong { color:var(--amber) }
 .buckets .REVIEW strong { color:var(--red) }
@@ -191,22 +205,23 @@ function reset() {
 .detail .attempts { color:var(--muted); font-size:12px; margin-right:10px }
 @media(max-width:1180px) {
   .detail .attempts { display:block; margin:0 0 4px }
-  .buckets button { flex-direction:column; padding:9px }
+  .buckets button { padding:9px }
 }
 @media(max-width:690px) {
   .actions { white-space:nowrap }
   .actions a,.actions button { min-height:36px; padding:6px 9px; font-size:13px }
   .follow { padding:14px }
   .buckets { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px }
-  .buckets button { flex-direction:row; padding:6px 12px }
+  .buckets button { padding:6px 12px }
   .buckets button:first-child { grid-column:1/-1 }
   .buckets strong { font-size:19px }
+  .buckets button { font-size:13px; padding-inline:7px }
   .detail .attempts { margin-bottom:5px }
 }
 .actions button:hover svg { transform:rotate(120deg) }
 .actions button svg { transition:transform .4s var(--ease) }
 .more { animation:enter .3s var(--ease) }
-.points strong { font-family:var(--mono) }
+.points strong { display:inline-block; font-family:var(--mono); animation:enter .36s var(--ease) }
 .buckets button[aria-pressed=true] strong { animation:enter .36s var(--ease) }
 
 .panel { overflow:hidden }
@@ -229,6 +244,8 @@ th:last-child,td:last-child { padding-right:24px; text-align:right }
 .source .modes { display:grid; justify-items:start; gap:3px }
 .points strong { font-size:17px; font-weight:800 }
 .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; background:#3982b8 }
+.dot:not(.COMPLETED,.PARTIAL,.FAILED) { animation:working 1.8s infinite }
+@keyframes working { 50% { box-shadow:0 0 0 4px #3982b82e } }
 .dot.COMPLETED { background:#18af8d }
 .dot.FAILED { background:#dc5867 }
 .dot.PARTIAL { background:#e9a441 }

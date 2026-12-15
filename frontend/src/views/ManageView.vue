@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
+import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2, NotebookPen, FileCode2, ListChecks, ChevronDown } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
 import { difficulties, kindName, stages } from '../format'
 import type { CaseInput, Problem, ProblemInput, TestCase } from '../types'
+import TypeScale from '../components/TypeScale.vue'
+import { fontSize } from '../editorPreferences'
 import StatementPreview from '../components/StatementPreview.vue'
 import CaseAudit from '../components/CaseAudit.vue'
 import CaseImport from '../components/CaseImport.vue'
 import CodeEditor from '../components/CodeEditor.vue'
-import TopicIcon from '../components/TopicIcon.vue'
 import LoadState from '../components/LoadState.vue'
 
 const router = useRouter()
@@ -22,6 +23,9 @@ const failure = ref('')
 const success = ref('')
 const kind = ref('')
 const visibility = ref('')
+const editorForm = ref<HTMLFormElement>()
+const saveButton = ref<HTMLButtonElement>()
+const folded = ref(new Set<CaseInput>())
 const original = reactive({ statement: '', reference: '', cases: '' })
 const lastBatch = ref<CaseInput[]>([])
 const { data, error, retry } = useLoad(async signal => {
@@ -86,10 +90,26 @@ const confirmLeave = () => !busy.value && (!dirty.value || confirm('离开后会
 onBeforeRouteLeave(confirmLeave)
 onBeforeRouteUpdate(confirmLeave)
 
+function saveShortcut(event:KeyboardEvent) {
+  if (event.key.toLowerCase() !== 's' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (event.repeat || busy.value || document.querySelector('dialog[open]') || !saveButton.value || saveButton.value.disabled) return
+  editorForm.value?.requestSubmit(saveButton.value)
+}
+onMounted(() => window.addEventListener('keydown', saveShortcut))
+onBeforeUnmount(() => window.removeEventListener('keydown', saveShortcut))
+
+function toggleCase(item:CaseInput) {
+  if (folded.value.has(item)) folded.value.delete(item)
+  else folded.value.add(item)
+}
 function changeTab(next: typeof tab.value) {
   if (next === tab.value || busy.value || !data.value) return
   success.value = failure.value = ''
   tab.value = next
+  if (editorForm.value && editorForm.value.getBoundingClientRect().top < 0) {
+    editorForm.value.scrollIntoView({ block:'start' })
+  }
 }
 function appendCases(rows: CaseInput[]) {
   const cases = data.value!.draft.cases
@@ -102,10 +122,13 @@ function undoBatch() {
   if (!confirm('移除最近追加的这批用例？本批后续编辑也会丢失。')) return
   const draft = data.value!.draft
   draft.cases = draft.cases.filter(row => !lastBatch.value.includes(row))
+  lastBatch.value.forEach(item => folded.value.delete(item))
   lastBatch.value = []
 }
-async function locateCase(index: number) {
-  kind.value = visibility.value = ''
+async function locateCase(index: number, reset = true) {
+  if (reset) kind.value = visibility.value = ''
+  const item = data.value?.draft.cases[index]
+  if (item) folded.value.delete(item)
   await nextTick()
   const input = document.getElementById('case-input-' + index)
   input?.focus({ preventScroll: true })
@@ -116,6 +139,7 @@ function addCase() {
   cases.push({ kind: kind.value === 'BOUNDARY' ? 'BOUNDARY' : 'NORMAL', visible: false,
     feature: '', inputData: '', expectedOutput: '' })
   if (visibility.value === 'true') visibility.value = ''
+  locateCase(cases.length - 1, false)
 }
 function matches(c: CaseInput) {
   return (!kind.value || kind.value === c.kind) && (!visibility.value || visibility.value === String(c.visible))
@@ -175,11 +199,10 @@ async function save(toggle = false) {
     </div>
     <div class="between">
       <div class="row">
-        <TopicIcon v-if="data.problem" :title="data.problem.title"/>
         <h1>{{ data.problem?.title || '新建题目' }}</h1>
         <template v-if="data.problem">
           <span class="badge" :class="{good:published}">{{ stages[data.problem.status] }}</span>
-
+          <small>v{{ data.problem.revision }}</small>
         </template>
       </div>
       <div class="row">
@@ -194,16 +217,26 @@ async function save(toggle = false) {
         </template>
       </div>
     </div>
-    <p v-if="data.problem && published" class="notice">修改题面、参考答案或用例会生成新版本。历史评测保留原始快照，预置题修改后将无法匹配原有模拟数据。</p>
-    <p v-else-if="!data.problem" class="notice">先创建草稿，再添加参考答案和测试用例并发布。</p>
-    <section class="panel">
-      <div v-if="data.problem" class="tabs">
-        <button :class="{active:tab==='statement'}" @click="changeTab('statement')" :aria-pressed="tab==='statement'">题面信息<span v-if="changes.statement" aria-label="未保存" class="dot">●</span></button>
-        <button :class="{active:tab==='reference'}" @click="changeTab('reference')" :aria-pressed="tab==='reference'">参考答案<span v-if="changes.reference" aria-label="未保存" class="dot">●</span></button>
-        <button :class="{active:tab==='cases'}" @click="changeTab('cases')" :aria-pressed="tab==='cases'">测试用例 ({{ data.draft.cases.length }})<span v-if="changes.cases" aria-label="未保存" class="dot">●</span></button>
-      </div>
-      <form class="stack pad" :class="tab" @submit.prevent="save()">
-        <fieldset :disabled="busy" class="stack">
+    <section class="collection author" :class="{creating:!data.problem}">
+      <aside v-if="data.problem" class="side">
+        <div class="rail" role="group" aria-label="编辑内容">
+          <button @click="changeTab('statement')" :aria-pressed="tab==='statement'"><NotebookPen/>题面信息<i v-if="changes.statement" aria-label="未保存" class="dot">●</i></button>
+          <button @click="changeTab('reference')" :aria-pressed="tab==='reference'"><FileCode2/>参考答案<i v-if="changes.reference" aria-label="未保存" class="dot">●</i></button>
+          <button @click="changeTab('cases')" :aria-pressed="tab==='cases'"><ListChecks/>测试用例 ({{ data.draft.cases.length }})<i v-if="changes.cases" aria-label="未保存" class="dot">●</i></button>
+        </div>
+        <div v-if="tab==='cases' && data.draft.cases.length" class="case-index">
+          <small>定位用例 · {{ data.draft.cases.filter(matches).length }} 条匹配</small>
+          <div>
+            <button v-for="(item,i) in data.draft.cases" :key="i" v-show="matches(item)"
+              :disabled="busy" :class="{shared:item.visible}" :aria-label="'跳转到用例 '+(i+1)"
+              :title="kindName(item.kind)+(item.visible?' · 公开':' · 隐藏')" @click="locateCase(i,false)">{{ i+1 }}</button>
+          </div>
+        </div>
+      </aside>
+      <form ref="editorForm" class="panel stack pad" :class="tab" @submit.prevent="save()">
+        <p v-if="published" class="notice">保存后立即生成新版本。历史评测保留原始快照，预置题修改后将无法匹配原有模拟数据。</p>
+        <p v-else-if="!data.problem" class="notice">先创建草稿，再添加参考答案和测试用例并发布。</p>
+        <fieldset :disabled="busy" class="stack" :key="tab">
           <template v-if="tab === 'statement'">
             <label>题目名称<input v-model="data.draft.statement.title" required maxlength="200"></label>
             <div class="fields limits">
@@ -221,7 +254,7 @@ async function save(toggle = false) {
             </div>
           </template>
           <template v-else-if="tab === 'reference'">
-            <div class="between"><h2>C++17 参考答案</h2><small>{{ data.draft.reference.length }} / 65536 字符</small></div>
+            <div class="between"><h2>C++17 参考答案</h2><TypeScale v-model="fontSize"/><small>{{ data.draft.reference.length }} / 65536 字符</small></div>
             <CodeEditor v-model="data.draft.reference" label="参考答案" />
           </template>
           <template v-else>
@@ -237,36 +270,44 @@ async function save(toggle = false) {
                   <option value="">全部可见性</option><option value="true">公开</option><option value="false">隐藏</option>
                 </select>
               </div>
-              <button type="button" :disabled="data.draft.cases.length >= 100" @click="addCase"><Plus />添加用例</button>
+              <div class="row">
+                <button v-if="data.draft.cases.length" type="button" class="link"
+                  @click="folded=folded.size ? new Set() : new Set(data.draft.cases)">{{ folded.size ? '全部展开' : '全部收起' }}</button>
+                <button type="button" :disabled="data.draft.cases.length >= 100" @click="addCase"><Plus />添加用例</button>
+              </div>
             </div>
             <div v-if="!data.draft.cases.some(matches)" class="empty">当前没有符合条件的用例</div>
             <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack" :class="{ shared:item.visible }">
               <div class="between">
                 <div class="row">
+                  <button class="icon open" type="button" :aria-label="'切换用例 '+(index+1)+' 详情'" :aria-expanded="!folded.has(item)" @click="toggleCase(item)"><ChevronDown/></button>
                   <strong>#{{ index + 1 }} · {{ item.feature || (item.visible ? '公开测试' : '隐藏测试') }}</strong>
                   <select v-model="item.kind" aria-label="用例类别">
                     <option v-for="k in ['NORMAL','BOUNDARY']" :key="k" :value="k">{{ kindName(k) }}</option>
                   </select>
                   <label class="row"><input v-model="item.visible" type="checkbox">公开样例</label>
                 </div>
-                <button type="button" class="danger" @click="data.draft.cases.splice(index,1)"><Trash2 />删除</button>
+                <button type="button" class="danger" @click="folded.delete(item); data.draft.cases.splice(index,1)"><Trash2 />删除</button>
               </div>
-              <div class="fields">
-                <label>输入数据<textarea :id="'case-input-' + index" v-model="item.inputData" class="mono" rows="3" maxlength="65536"/></label>
-                <label>预期输出<textarea v-model="item.expectedOutput" class="mono" rows="3" maxlength="65536"/></label>
+              <div v-show="!folded.has(item)" class="stack contents">
+                <div class="fields">
+                  <label>输入数据<textarea :id="'case-input-' + index" v-model="item.inputData" class="mono" rows="3" maxlength="65536"/></label>
+                  <label>预期输出<textarea v-model="item.expectedOutput" class="mono" rows="3" maxlength="65536"/></label>
+                </div>
+                <label>特征摘要<input v-model="item.feature" maxlength="120" placeholder="例如最小规模、零值"></label>
               </div>
-              <label>特征摘要<input v-model="item.feature" maxlength="120" placeholder="例如最小规模、零值"></label>
             </div>
           </template>
         </fieldset>
-        <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
-        <p v-else-if="success && !changes[tab]" class="success" role="status">{{ success }}</p>
         <div class="row">
-          <button class="primary" :disabled="busy || !changes[tab] || (tab === 'reference' && (!data.draft.reference.trim() || data.draft.reference.length > 65536))">
+          <button ref="saveButton" class="primary" title="保存当前页签 (Ctrl / ⌘ + S)" :disabled="busy || !changes[tab] || (tab === 'reference' && (!data.draft.reference.trim() || data.draft.reference.length > 65536))">
             <Save />{{ busy ? '正在保存…' : !data.problem ? '创建草稿' : tab === 'cases' ? '保存全部用例' : tab === 'reference' ? '保存参考答案' : '保存题面' }}
           </button>
           <button v-if="tab === 'cases' && lastBatch.some(row => data?.draft.cases.includes(row))" type="button" :disabled="busy" @click="undoBatch">撤回最近导入</button>
-          <small v-if="dirty && data.problem">切换页签保留修改，每次只保存当前页签。</small>
+          <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
+          <p v-else-if="success && !changes[tab]" class="success" role="status">{{ success }}</p>
+          <small v-else-if="dirty && data.problem">切换页签保留修改，每次只保存当前页签。</small>
+          <kbd aria-hidden="true">Ctrl / ⌘ + S</kbd>
         </div>
       </form>
     </section>
@@ -274,7 +315,25 @@ async function save(toggle = false) {
 </template>
 
 <style scoped>
-.dot { font-size:10px; color:var(--amber) }
+.author { gap:22px }
+.creating { grid-template-columns:minmax(0,1fr) }
+.dot { font-size:10px; color:#ec9037; margin-left:auto; animation:enter .26s var(--ease) }
+.case-index { border-top:1px dashed var(--edge); padding-top:16px }
+.case-index > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(36px,1fr)); gap:6px; max-height:42vh; overflow:auto; margin-top:9px }
+.case-index button { min-height:35px; font:600 12px var(--mono); padding:0 }
+.case-index .shared { background:var(--tint); color:var(--blue) }
+.contents,fieldset { animation:enter .32s var(--ease) }
+.author form { scroll-margin-top:16px }
+.author .notice { font-size:13px }
+.author kbd { margin-left:auto; font:12px var(--mono); color:var(--muted) }
+.author form > .row p { padding:8px 12px; font-size:13px }
+@media(max-width:800px) {
+  .author { gap:10px }
+  .author kbd,.case-index { display:none }
+  .author .side { position:sticky; top:0; z-index:3; padding-block:8px; background:var(--paper) }
+  .author form { scroll-margin-top:60px }
+  .dot { margin-left:0 }
+}
 fieldset { min-inline-size:0; border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
 .test strong { max-width:280px }

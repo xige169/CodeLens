@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import TopicIcon from './TopicIcon.vue'
 import { Clock3, Cpu, BookOpen, LogIn, LogOut, SquareTerminal } from '@lucide/vue'
 import { difficulties, kindName } from '../format'
 import type { CaseInput, ProblemInput } from '../types'
@@ -13,7 +12,6 @@ defineProps<{
 
 <template>
   <div class="row subject">
-    <TopicIcon v-if="problem.title" :title="problem.title"/>
     <h1>{{ problem.title?.trim() ? problem.title : '未填写题目名称' }}</h1>
     <span class="badge blue">{{ difficulties[problem.difficulty] ?? problem.difficulty }}</span>
   </div>

@@ -5,12 +5,17 @@
 | 文件 | 用途 | 生成时的参考图 |
 | --- | --- | --- |
 | [valley.webp](../frontend/public/scenes/valley.webp) | 登录和注册日景 | 无 |
-| [valley-night.webp](../frontend/public/scenes/valley-night.webp) | 登录和注册夜景、评测进度、综合分 | valley |
-| [ridge.webp](../frontend/public/scenes/ridge.webp) | 学生题库与教师题目管理的日景 | valley |
-| [ridge-night.webp](../frontend/public/scenes/ridge-night.webp) | 题库与题目管理的夜景、模型配置状态 | ridge、valley-night |
+| [valley-night.webp](../frontend/public/scenes/valley-night.webp) | 登录和注册夜景、评测进度 | valley |
+| [ridge.webp](../frontend/public/scenes/ridge.webp) | 初版题库日景（留作参考） | valley |
+| [ridge-night.webp](../frontend/public/scenes/ridge-night.webp) | 模型配置状态 | ridge、valley-night |
+| [train.webp](../frontend/public/scenes/train.webp) | 学生题库日景 | valley |
+| [train-night.webp](../frontend/public/scenes/train-night.webp) | 学生题库夜景 | train、valley-night |
+| [studio.webp](../frontend/public/scenes/studio.webp) | 教师题目管理日景 | valley |
+| [studio-night.webp](../frontend/public/scenes/studio-night.webp) | 教师题目管理夜景 | studio |
+| [observatory.webp](../frontend/public/scenes/observatory.webp) | 评测报告 | valley-night |
 | [kit.webp](../frontend/public/scenes/kit.webp) | 提交记录、评测历史、评分标准、模型接入的透明图标集 | valley |
 
-[品牌标志](../frontend/public/logo.svg)与[题目图标](../frontend/src/components/TopicIcon.vue)为独立 SVG。[Breeze](../frontend/src/components/Breeze.vue) 只在场景可见且允许播放时绘制粒子。[评测进度](../frontend/src/components/EvaluationProgress.vue)的星点按服务端状态更新，不根据等待时长推算完成度。
+[品牌标志](../frontend/public/logo.svg)与[等高线底纹](../frontend/public/contours.svg)为独立 SVG。题目不绑定图片。[Breeze](../frontend/src/components/Breeze.vue) 只在场景可见且允许播放时绘制粒子。[评测进度](../frontend/src/components/EvaluationProgress.vue)的星点按服务端状态更新，不根据等待时长推算完成度。
 
 ## GPT Image 创作提示词
 
@@ -39,3 +44,24 @@ Top right center (75%,25%): miniature retro teal and ivory portable monitor, sma
 Bottom left center (25%,75%): open ivory pages of thick teal leather hiking field guide book with an orange ribbon bookmark and a little botanical illustration on one page.
 Bottom right center (75%,75%): small ivory enamel portable radio box with speaker grille, a tiny dark display showing glowing turquoise waveform, orange knobs and tall ball tipped antenna with two little signal marks.
 Only FOUR icons of equal size on transparent canvas. No robot, no backdrop.
+
+### train.webp
+
+Use case: illustration-story. The attached image is a style and character identity reference only. New extra wide 3:1 panoramic Japanese handpainted anime background for the top of a web page. A dynamic cinematic alpine train journey in the same world. On RIGHT a charming small retro-futuristic turquoise and warm ivory mountain train, seen from front left at three-quarter angle heading LEFT toward us across a curving old stone arched viaduct, a narrow orange stripe on its side and warm headlight. In the open cab side window near x=74%,y=48% leans the same adorable ivory enamel robot with round orange headphones, black teal face with glowing mint pill eyes, little ball antenna, leaning out to wave. Clear focal point, keep robot very readable. Flower-covered green alpine slopes, orange poppies, little houses, a distant sparkling blue lake, snowy mountain ranges, birds, graceful fluffy cumulus in a vivid cyan sky. Rich gorgeous art direction, expressive colorful confident gouache and linework, vintage rail travel poster meets animation key visual.
+LAYOUT essential: upper 20 percent entire image open clear pale luminous mint blue SKY for website navigation, no objects near top. LEFT 42 percent is bright almost white pale aqua sky and very distant pale clouds with a low misty valley below y=70%, empty and very light for overlaying dark text, no foreground at left. Train, viaduct, robot and all the interesting detail on the RIGHT half, train emerges from right edge, nose pointing toward the middle left, in central vertical 55% of frame. Show a few lush green leaves on extreme right edge for depth. Full bleed ultrawide 3:1. NO letters or numbers, no typography, no logos, no UI or borders.
+
+### train-night.webp
+
+Use case: lighting-weather. Edit image 1 the train painting to a magical STARRY NIGHT. Exact same ultra-wide 3:1 layout and proportions, same objects, but now the train headlights cast a golden beam and the train windows glow warm like lanterns, fireflies, village lights reflect in the lake, a shooting star and countless delicate stars across a clear dark blue sky with deep blue clouds toward the horizon. Keep the left side including bottom left distant and dark navy blue for white text to be added later. Keep cozy luminous train and same robot. Image 2 is night color palette reference ONLY. No text, no letters, no UI. Full bleed.
+
+### studio.webp
+
+Use case: illustration-story. Use reference for character identity and art direction only. Create new panoramic 3:1 page background, anime gouache. An idyllic sky-lit teacher's alpine workshop with a large sunlit wooden desk on the RIGHT next to a wide open window overlooking mint blue alpine mountains and summer clouds. Same small retro-futuristic ivory enamel robot with teal glass visor, round orange headphones, antenna, glowing turquoise eyes in three quarter view at x=73%, y=53%. It is thoughtfully working on a big open cream paper sketchbook with a chunky yellow pencil in hand, wearing small round brass glasses. A warm orange enamel mug, stack of colorful hardcover books, potted greenery, a small vintage brass desk lamp, handwritten notes with diagrams pinned against wooden wall on far right. Green leaves, dancing light and shadows, cozy breezy atmosphere. Robot's head entirely BELOW top 25%, keep upper fifth pale and calm, no foreground on top edge. Left 50 percent of painting is just the OPEN VIEW OUT THE WINDOW of very light pastel pale aqua mint sky, misty light mountains on horizon, airy, open, almost white, ample space for dark text, NO objects on left. Foreground fades to light at left. Rich confident paint, a bit of nostalgia. No readable text, no letters or numbers, no UI, no frames. Full bleed ultra wide 3:1.
+
+### studio-night.webp
+
+Use case: lighting-weather. Change the supplied 3:1 ultrawide desk scene to night, exact same proportions and layout, the same robot with glasses sketching. Glowing warm golden desk lamp switched on, stars and snowy mountain silhouettes through window in moonlight, candlelit little village lights. Left side should be very dark navy blue with a few tiny stars allowing white type overlay later. Beautiful deep blues and amber lights. Top fifth dark. No text, no UI, no borders.
+
+### observatory.webp
+
+Use case: illustration-story. Use supplied image for character and art style reference. NEW cinematic extra wide 3:1 panoramic scene. The tiny ivory robot in its cute orange backpack sits on the curved copper roof of an alpine astronomical observatory, looking through a big vintage brass telescope on a tripod pointed upwards diagonally left, surrounded by glowing fireflies, warm amber light. Robot at x=77%,y=50%, central right, warm orange headphones, ball antenna, mint eyes. A magnificent dark star-filled night sky of navy blue with a crescent moon at x=63% y=26%, a thin shooting star, deep blue clouds with warm horizon and snowy mountain silhouettes at the bottom, distant village lights. A sliver of brass observatory dome on extreme right. LEFT 50 percent of panorama is FULLY DARK NAVY NIGHT SKY with a few sparse tiny stars as negative space for text, no objects. Main action concentrated in the right central part of the image. Vivid enchanting Japanese handpainted animation key visual, full bleed. No text, no UI, no border.

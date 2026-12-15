@@ -3,6 +3,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import '@fontsource-variable/manrope/index.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
 import './style.css'
+import './collection.css'
 import App from './App.vue'
 
 try {

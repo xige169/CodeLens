@@ -7,10 +7,12 @@ import { dateTime, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
 import EvaluationModes from '../components/EvaluationModes.vue'
 import EvaluationProgress from '../components/EvaluationProgress.vue'
-import TopicIcon from '../components/TopicIcon.vue'
 import LoadState from '../components/LoadState.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import SourceComparison from '../components/SourceComparison.vue'
+import ScoreDial from '../components/ScoreDial.vue'
+import TypeScale from '../components/TypeScale.vue'
+import { fontSize } from '../editorPreferences'
 import ScorePanel from '../components/ScorePanel.vue'
 import TestResults from '../components/TestResults.vue'
 import VerdictBadge from '../components/VerdictBadge.vue'
@@ -161,21 +163,22 @@ async function repeat() {
     <EvaluationProgress v-if="!data && !error && phase && !terminal(phase.status)" :entry="phase" />
     <LoadState v-else-if="!data || !report" :error="error" @retry="retry" />
     <template v-else>
-      <div class="between">
-        <div>
+      <header class="observatory">
+        <ScoreDial v-if="data.dimensions.length" :score="report.scoreValid ? report.totalScore : null"/>
+        <div class="identity">
           <div class="row">
-            <TopicIcon :title="data.submission.problem.title"/>
             <h1>{{ data.submission.problem.title }}</h1>
             <VerdictBadge :verdict="report.verdict" />
             <span class="badge" :class="report.status === 'COMPLETED' ? 'good' : 'warn'">{{ statuses[report.status] }}</span>
-            <EvaluationModes :modes="report" />
+
           </div>
           <p class="muted row meta">
             <template v-if="teacher"><UserRound :size="15"/>{{ phase?.studentName }}</template>
             <Clock3 :size="15"/>{{ dateTime(report.createdAt) }}
+            <EvaluationModes :modes="report"/>
           </p>
         </div>
-        <div class="row">
+        <div class="row operations">
           <StudyCard :report="report" :submission="data.submission" :rows="data.dimensions" :dictionary="data.dictionary" />
           <button :disabled="busy || exporting" @click="exportSummary" title="下载本轮评测的 JSON 摘要，不含源码、用例或参考答案">
             <Download />{{ exporting ? '正在导出…' : '导出评测摘要' }}
@@ -183,7 +186,7 @@ async function repeat() {
           <button v-if="teacher && report.judgeId && report.verdict !== 'SYSTEM_ERROR'" class="primary" :disabled="busy || exporting" @click="repeat"><RefreshCw />发起复评</button>
           <RouterLink v-if="!teacher" class="button primary" :to="{path:'/problems/'+data.submission.problem.id,query:{from:report.submissionId}}">继续修改<ArrowRight/></RouterLink>
         </div>
-      </div>
+      </header>
       <p v-if="!data.rules || !data.dictionary" class="notice">规则 {{ report.ruleVersion }} 资料不完整，缺失的名称以原始编码显示。已保存的成绩不变。</p>
       <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
       <p v-if="report.status === 'FAILED'" class="alert" role="alert">
@@ -199,101 +202,104 @@ async function repeat() {
         这次判题回放了预置结果，没有实际编译或执行提交的源码。
       </p>
 
-      <ScorePanel v-if="data.dimensions.length" :report="report" :submission="data.submission" :rows="data.dimensions" :rules="data.rules" />
-      <section ref="diagnostics" class="panel">
-        <div ref="tabs" class="tabs">
-          <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
-            :key="key" :class="{active:tab === key}" :aria-pressed="tab === key" @click="changeTab(key)">{{ name }}</button>
-        </div>
-        <div class="stack pad" :key="tab">
-          <template v-if="tab === 'feedback'">
-            <div v-if="data.judge?.compileLog && report.verdict === 'CE'">
-              <h3>编译信息</h3><pre>{{ data.judge.compileLog }}</pre>
-            </div>
-            <p v-if="!tags.length && !report.feedback" class="muted">本轮未生成有效诊断与反馈。</p>
-            <article v-for="(tag,i) in tags" :key="i" class="diagnosis">
-              <div class="row">
-                <template v-if="tag.category === 'NO_ERROR'"><CircleCheck color="var(--green)" /><h3>未发现明确问题</h3></template>
-                <template v-else>
-                  <span class="badge" :class="tag.verificationStatus === 'POTENTIAL' ? 'warn' : 'bad'">{{ tag.verificationStatus === 'POTENTIAL' ? '潜在问题' : tag === report.primaryError ? '主错误' : '附加错误' }}</span>
-                  <h3>{{ data.dictionary?.categories[tag.category]?.name || tag.category }} · {{ data.dictionary?.categories[tag.category]?.subtypes[tag.subtype] || tag.subtype }}</h3>
+      <div class="analysis-grid" :class="{unscored:!data.dimensions.length}">
+        <ScorePanel v-if="data.dimensions.length" :report="report" :submission="data.submission" :rows="data.dimensions" :rules="data.rules" />
+        <section ref="diagnostics" class="panel review">
+          <div ref="tabs" class="tabs">
+            <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
+              :key="key" :class="{active:tab === key}" :aria-pressed="tab === key" @click="changeTab(key)">{{ name }}</button>
+          </div>
+          <div class="stack pad" :key="tab">
+            <template v-if="tab === 'feedback'">
+              <div v-if="data.judge?.compileLog && report.verdict === 'CE'">
+                <h3>编译信息</h3><pre>{{ data.judge.compileLog }}</pre>
+              </div>
+              <p v-if="!tags.length && !report.feedback" class="muted">本轮未生成有效诊断与反馈。</p>
+              <article v-for="(tag,i) in tags" :key="i" class="diagnosis">
+                <div class="row">
+                  <template v-if="tag.category === 'NO_ERROR'"><CircleCheck color="var(--green)" /><h3>未发现明确问题</h3></template>
+                  <template v-else>
+                    <span class="badge" :class="tag.verificationStatus === 'POTENTIAL' ? 'warn' : 'bad'">{{ tag.verificationStatus === 'POTENTIAL' ? '潜在问题' : tag === report.primaryError ? '主错误' : '附加错误' }}</span>
+                    <h3>{{ data.dictionary?.categories[tag.category]?.name || tag.category }} · {{ data.dictionary?.categories[tag.category]?.subtypes[tag.subtype] || tag.subtype }}</h3>
+                  </template>
+                  <button v-if="tag.location && validRange(tag.location.startLine, tag.location.endLine)"
+                    class="link locate" :data-location="i" @click="showSource(i)">
+                    定位源码 · 第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行<ArrowRight/>
+                  </button>
+                </div>
+                <p v-if="teacher || report.llmMode === 'MOCK'">{{ tag.reason }}</p>
+                <pre v-if="visibleEvidence(tag.evidence).length">{{ visibleEvidence(tag.evidence).join('\n') }}</pre>
+                <p class="advice"><Lightbulb :size="17"/><strong>修改建议</strong> {{ tag.suggestion }}</p>
+                <div class="between evidence">
+                  <span class="muted">来源 · {{ sources[tag.source] ?? tag.source }}
+                    <template v-if="tag.confidence != null">　模型自评置信度 {{ tag.confidence }}</template>
+                  </span>
+                  <button v-if="tag.caseIds?.length" class="link" @click="showCases(tag.caseIds)">
+                    查看关联用例 ({{ tag.caseIds.length }})<ArrowRight/>
+                  </button>
+                </div>
+              </article>
+              <div v-if="report.feedback" class="teaching">
+                <h3 class="row"><Sparkles :size="18"/>教学反馈</h3>
+                <template v-if="teacher || report.llmMode === 'MOCK'">
+                <p>{{ report.feedback.summary }}</p>
+                <div v-if="report.feedback.strengths.length"><b>做得好的地方</b>
+                  <ul><li v-for="(line,i) in report.feedback.strengths" :key="i">{{ line }}</li></ul>
+                </div>
+                <div v-if="report.feedback.improvements.length"><b>改进方向</b>
+                  <ul><li v-for="(line,i) in report.feedback.improvements" :key="i">{{ line }}</li></ul>
+                </div>
                 </template>
-                <button v-if="tag.location && validRange(tag.location.startLine, tag.location.endLine)"
-                  class="link locate" :data-location="i" @click="showSource(i)">
-                  定位源码 · 第 {{ tag.location.startLine }}{{ tag.location.startLine === tag.location.endLine ? '' : '–'+tag.location.endLine }} 行<ArrowRight/>
-                </button>
+                <p v-else-if="report.verdict === 'CE'">先根据编译信息修复首处错误，再次编译确认。编译通过后，系统才会运行测试用例并评分。</p>
+                <p v-else-if="report.testSummary">
+                  普通用例通过 {{ report.testSummary.normalPassed }} / {{ report.testSummary.normalTotal }}，
+                  边界用例通过 {{ report.testSummary.boundaryPassed }} / {{ report.testSummary.boundaryTotal }}。
+                  {{ report.verdict === 'AC' ? '所有测试均通过，可以对照评分依据继续优化代码。' : '先查看未通过的用例，再对照上方诊断调整代码。' }}
+                </p>
+                <button v-if="report.verdict !== 'CE'" class="link" @click="showCases()">查看用例结果<ArrowRight/></button>
               </div>
-              <p v-if="teacher || report.llmMode === 'MOCK'">{{ tag.reason }}</p>
-              <pre v-if="visibleEvidence(tag.evidence).length">{{ visibleEvidence(tag.evidence).join('\n') }}</pre>
-              <p class="advice"><Lightbulb :size="17"/><strong>修改建议</strong> {{ tag.suggestion }}</p>
-              <div class="between evidence">
-                <span class="muted">来源 · {{ sources[tag.source] ?? tag.source }}
-                  <template v-if="tag.confidence != null">　模型自评置信度 {{ tag.confidence }}</template>
-                </span>
-                <button v-if="tag.caseIds?.length" class="link" @click="showCases(tag.caseIds)">
-                  查看关联用例 ({{ tag.caseIds.length }})<ArrowRight/>
-                </button>
+            </template>
+            <template v-else-if="tab === 'tests'">
+              <div v-if="linkedCases.length" class="between notice">
+                本条诊断关联的失败用例
+                <button class="link" @click="linkedCases = []">显示全部用例</button>
               </div>
-            </article>
-            <div v-if="report.feedback" class="teaching">
-              <h3 class="row"><Sparkles :size="18"/>教学反馈</h3>
-              <template v-if="teacher || report.llmMode === 'MOCK'">
-              <p>{{ report.feedback.summary }}</p>
-              <div v-if="report.feedback.strengths.length"><b>做得好的地方</b>
-                <ul><li v-for="(line,i) in report.feedback.strengths" :key="i">{{ line }}</li></ul>
-              </div>
-              <div v-if="report.feedback.improvements.length"><b>改进方向</b>
-                <ul><li v-for="(line,i) in report.feedback.improvements" :key="i">{{ line }}</li></ul>
-              </div>
-              </template>
-              <p v-else-if="report.verdict === 'CE'">先根据编译信息修复首处错误，再次编译确认。编译通过后，系统才会运行测试用例并评分。</p>
-              <p v-else-if="report.testSummary">
-                普通用例通过 {{ report.testSummary.normalPassed }} / {{ report.testSummary.normalTotal }}，
-                边界用例通过 {{ report.testSummary.boundaryPassed }} / {{ report.testSummary.boundaryTotal }}。
-                {{ report.verdict === 'AC' ? '所有测试均通过，可以对照评分依据继续优化代码。' : '先查看未通过的用例，再对照上方诊断调整代码。' }}
-              </p>
-              <button v-if="report.verdict !== 'CE'" class="link" @click="showCases()">查看用例结果<ArrowRight/></button>
-            </div>
-          </template>
-          <template v-else-if="tab === 'tests'">
-            <div v-if="linkedCases.length" class="between notice">
-              本条诊断关联的失败用例
-              <button class="link" @click="linkedCases = []">显示全部用例</button>
-            </div>
-            <TestResults v-if="report.judgeId" :judge-id="report.judgeId" :linked="linkedCases" />
-            <p v-else>本轮没有判题记录</p>
-          </template>
-          <template v-else-if="tab === 'source'">
-            <div class="between">
-              <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
-              <button class="link" :aria-expanded="compareSource" @click="compareSource = !compareSource">
-                <GitCompare/>{{ compareSource ? '返回本次源码' : '对比历史源码' }}
-              </button>
-            </div>
-            <div v-if="sourceTag?.location" class="source-note">
+              <TestResults v-if="report.judgeId" :judge-id="report.judgeId" :linked="linkedCases" />
+              <p v-else>本轮没有判题记录</p>
+            </template>
+            <template v-else-if="tab === 'source'">
               <div class="between">
-                <strong>第 {{ sourceTag.location.startLine }}{{ sourceTag.location.startLine === sourceTag.location.endLine ? '' : '–'+sourceTag.location.endLine }} 行 · {{ data.dictionary?.categories[sourceTag.category]?.subtypes[sourceTag.subtype] || sourceTag.subtype }}</strong>
-                <button ref="returnLink" class="link" @click="returnToDiagnosis"><ArrowLeft/>返回诊断</button>
+                <h3>C++17 · {{ dateTime(data.submission.createdAt) }}</h3>
+                <TypeScale v-if="!compareSource" v-model="fontSize"/>
+                <button class="link" :aria-expanded="compareSource" @click="compareSource = !compareSource">
+                  <GitCompare/>{{ compareSource ? '返回本次源码' : '对比历史源码' }}
+                </button>
               </div>
-              <p>{{ sourceTag.suggestion }}</p>
-            </div>
-            <SourceComparison v-if="compareSource" :current="data.submission"/>
-            <CodeEditor v-else :key="sourceIndex" readonly :initial-range="sourceTag?.location ?? undefined"
-              :model-value="data.submission.sourceCode" label="提交源码" />
-          </template>
-          <template v-else>
-            <h3>{{ data.submission.problem.title }} · 提交时的题目</h3>
-            <div v-for="(label,key) in {description:'题目描述',inputSpec:'输入格式',outputSpec:'输出格式'}" :key="key">
-              <b>{{ label }}</b><p class="prose">{{ data.submission.problem[key] }}</p>
-            </div>
-            <div class="muted">时间限制 {{ data.submission.problem.timeLimitMs }} ms · 内存限制 {{ data.submission.problem.memoryMb }} MB</div>
-            <details v-if="teacher && !Array.isArray(data.submission.snapshot)">
-              <summary>提交时的参考答案</summary>
-              <div><pre>{{ data.submission.snapshot.problem.referenceCode }}</pre></div>
-            </details>
-          </template>
-        </div>
-      </section>
+              <div v-if="sourceTag?.location" class="source-note">
+                <div class="between">
+                  <strong>第 {{ sourceTag.location.startLine }}{{ sourceTag.location.startLine === sourceTag.location.endLine ? '' : '–'+sourceTag.location.endLine }} 行 · {{ data.dictionary?.categories[sourceTag.category]?.subtypes[sourceTag.subtype] || sourceTag.subtype }}</strong>
+                  <button ref="returnLink" class="link" @click="returnToDiagnosis"><ArrowLeft/>返回诊断</button>
+                </div>
+                <p>{{ sourceTag.suggestion }}</p>
+              </div>
+              <SourceComparison v-if="compareSource" :current="data.submission"/>
+              <CodeEditor v-else :key="sourceIndex" readonly :initial-range="sourceTag?.location ?? undefined"
+                :model-value="data.submission.sourceCode" label="提交源码" />
+            </template>
+            <template v-else>
+              <h3>{{ data.submission.problem.title }} · 提交时的题目</h3>
+              <div v-for="(label,key) in {description:'题目描述',inputSpec:'输入格式',outputSpec:'输出格式'}" :key="key">
+                <b>{{ label }}</b><p class="prose">{{ data.submission.problem[key] }}</p>
+              </div>
+              <div class="muted">时间限制 {{ data.submission.problem.timeLimitMs }} ms · 内存限制 {{ data.submission.problem.memoryMb }} MB</div>
+              <details v-if="teacher && !Array.isArray(data.submission.snapshot)">
+                <summary>提交时的参考答案</summary>
+                <div><pre>{{ data.submission.snapshot.problem.referenceCode }}</pre></div>
+              </details>
+            </template>
+          </div>
+        </section>
+      </div>
       <div class="muted row foot">
         <span>评分规则 {{ report.ruleVersion }}</span>
         <span>提示词版本 {{ report.promptVersion }}</span>
@@ -304,13 +310,55 @@ async function repeat() {
 </template>
 
 <style scoped>
-.report { gap:15px }
+.report { gap:14px }
+.observatory {
+  background:#04162a url(/scenes/observatory.webp) right 55% / auto 145% no-repeat;
+  border-radius:24px; min-height:214px; color:white; padding:22px clamp(22px,2.6vw,42px);
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:12px 28px;
+  box-shadow:0 8px 20px #001c3012; isolation:isolate; position:relative; overflow:hidden;
+}
+.observatory::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#03152a 20%,#03152ae8 47%,transparent 71%) }
+.observatory .dial { grid-row:1/3 }
+.identity { align-self:end; max-width:67% }
+.identity .meta { font-size:13px; color:#c8e6ed; margin-top:10px }
+.identity :deep(.badge) { border-radius:6px }
+.operations { align-self:start; gap:9px }
+.operations > :is(button,a) { min-height:37px; font-size:13px; border-radius:22px; padding:6px 13px }
+.operations > :is(button,a):not(.primary) { background:#ffffff12; border:1px solid #b9dfec59; color:#ecfaff }
+.operations > :is(button,a):hover:not(.primary) { background:#ffffff24 }
+.operations .primary { color:#0b3841; background:#74ecd2 }
+.analysis-grid { display:grid; grid-template-columns:minmax(326px,31%) minmax(0,1fr); gap:18px; align-items:start }
+.analysis-grid.unscored { grid-template-columns:minmax(0,1fr) }
+.review .tabs { position:sticky; top:0; background:var(--surface); z-index:2; border-radius:18px 18px 0 0 }
+.review .tabs + div { scroll-margin-top:60px }
+.review :deep(.cm-editor) { height:clamp(290px,43vh,630px) }
+@media(max-width:1050px) {
+  .observatory { background-position:78% 53%; gap:12px 18px }
+  .observatory::before { background:linear-gradient(90deg,#03152afb 20%,#03152ad6 54%,transparent 88%) }
+}
+@media(max-width:820px) {
+  .analysis-grid { grid-template-columns:minmax(0,1fr) }
+  .analysis-grid .review { grid-row:1 }
+  .identity { max-width:100% }
+  .operations { grid-column:1/-1 }
+  .observatory { background-position:65% center; background-size:cover; min-height:0 }
+  .observatory::before { background:linear-gradient(90deg,#03152afa,#03152ac9 45%,#03152a40) }
+  .observatory .dial { grid-row:auto }
+}
+@media(max-width:640px) {
+  .observatory { padding:16px; gap:14px 12px; border-radius:19px }
+  .identity h1 { width:100%; font-size:21px }
+  .identity .row { gap:5px }
+  .identity .meta { font-size:11px; margin-top:6px }
+  .operations { gap:6px }
+  .operations > :is(button,a) { font-size:12px; padding-inline:9px; gap:4px }
+  .operations :deep(svg) { width:15px }
+  .report > .between { gap:8px }
+}
 .report > .notice { font-size:13px; padding-block:9px }
 .source-note { border-left:3px solid #dda52e; background:var(--card-wash); padding:12px 16px; border-radius:6px }
 .source-note p { color:var(--subink); margin-top:6px }
-.locate { font-size:14px; min-height:34px }
-.meta { margin-top:5px; gap:7px }
-.topic { width:38px; height:38px }
+.locate { font-size:13px; margin-left:auto; min-height:34px; scroll-margin-top:70px }
 .meta svg:not(:first-child) { margin-left:8px }
 .diagnosis { padding:0 0 20px; border-bottom:1px solid var(--line) }
 .diagnosis:last-child { border:0; padding:0 }

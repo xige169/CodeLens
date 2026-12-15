@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Compass, ChartNoAxesColumn, Files, LogOut, BookOpen, Plug } from '@lucide/vue'
 import { logout, message, restore, teacher, user } from './api'
+import Panorama from './components/Panorama.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import QuickJump from './components/QuickJump.vue'
 import LoginView from './views/LoginView.vue'
@@ -38,7 +39,8 @@ async function signOut() {
 <template>
   <div v-if="!ready" class="empty">正在恢复会话…</div>
   <LoginView v-else-if="!user" />
-  <div v-else class="shell">
+  <div v-else class="shell" :class="{ faculty:teacher, station:route.path==='/problems' }">
+    <Panorama v-if="route.path==='/problems'"/>
     <header class="app-header">
       <div class="bar wrap">
         <RouterLink class="brand" to="/problems"><img src="/logo.svg" alt="">CodeLens</RouterLink>
