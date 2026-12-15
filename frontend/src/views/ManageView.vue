@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Eye, EyeOff, Plus, Save, Trash2 } from '@lucide/vue'
 import { message, request, useLoad } from '../api'
 import { difficulties, kindName, stages } from '../format'
 import type { CaseInput, Problem, ProblemInput, TestCase } from '../types'
 import StatementPreview from '../components/StatementPreview.vue'
+import CaseAudit from '../components/CaseAudit.vue'
 import CaseImport from '../components/CaseImport.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import LoadState from '../components/LoadState.vue'
@@ -102,10 +103,18 @@ function undoBatch() {
   draft.cases = draft.cases.filter(row => !lastBatch.value.includes(row))
   lastBatch.value = []
 }
+async function locateCase(index: number) {
+  kind.value = visibility.value = ''
+  await nextTick()
+  const input = document.getElementById('case-input-' + index)
+  input?.focus({ preventScroll: true })
+  input?.scrollIntoView({ block: 'center' })
+}
 function addCase() {
   const cases = data.value!.draft.cases
-  cases.push({ kind: kind.value === 'BOUNDARY' ? 'BOUNDARY' : 'NORMAL', visible: visibility.value === 'true',
+  cases.push({ kind: kind.value === 'BOUNDARY' ? 'BOUNDARY' : 'NORMAL', visible: false,
     feature: '', inputData: '', expectedOutput: '' })
+  if (visibility.value === 'true') visibility.value = ''
 }
 function matches(c: CaseInput) {
   return (!kind.value || kind.value === c.kind) && (!visibility.value || visibility.value === String(c.visible))
@@ -215,7 +224,8 @@ async function save(toggle = false) {
           </template>
           <template v-else>
             <CaseImport :available="100 - data.draft.cases.length" @append="appendCases" />
-            <p class="muted">每题最多 100 条。特征摘要对学生可见，请勿填写隐藏输入或答案。保存会整组更新，包括被筛选隐藏的用例。</p>
+            <CaseAudit :rows="data.draft.cases" @locate="locateCase" />
+            <p class="muted">每题最多 100 条。手动新增默认为隐藏。特征摘要对学生可见，请勿填写隐藏输入或答案。保存会整组更新，包括被筛选隐藏的用例。</p>
             <div class="between">
               <div class="row">
                 <select v-model="kind" aria-label="按类别筛选">
@@ -240,7 +250,7 @@ async function save(toggle = false) {
                 <button type="button" class="danger" @click="data.draft.cases.splice(index,1)"><Trash2 />删除</button>
               </div>
               <div class="fields">
-                <label>输入数据<textarea v-model="item.inputData" class="mono" rows="3" maxlength="65536"/></label>
+                <label>输入数据<textarea :id="'case-input-' + index" v-model="item.inputData" class="mono" rows="3" maxlength="65536"/></label>
                 <label>预期输出<textarea v-model="item.expectedOutput" class="mono" rows="3" maxlength="65536"/></label>
               </div>
               <label>特征摘要<input v-model="item.feature" maxlength="120" placeholder="例如最小规模、零值"></label>
