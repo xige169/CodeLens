@@ -101,10 +101,9 @@ onBeforeUnmount(()=>window.removeEventListener('keydown',keyboard))
 </template>
 
 <style scoped>
-.jump,.jump:hover:not(:disabled) { display:flex; justify-content:flex-start; background:#ffffff0b; border:1px solid #bcded921; color:#b9d2d8; padding:8px 12px; font-size:13px; gap:8px }
-.jump:hover:not(:disabled) { background:#ffffff1a; color:white }
+.jump { margin-left:auto; background:var(--paper); border-color:transparent; color:var(--muted); padding:7px 10px; font-size:13px; gap:8px; white-space:nowrap; min-height:37px }
 .jump svg { width:16px }
-kbd { margin-left:auto; font:11px var(--mono); background:#ffffff0d; padding:2px 5px; border-radius:5px }
+kbd { font:11px var(--mono); padding:2px 5px; background:var(--surface); border-radius:5px; border:1px solid var(--line) }
 dialog { position:fixed; top:12svh; margin:0 auto; width:min(550px,92vw); max-height:78svh; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:20px; padding:0; box-shadow:0 32px 110px #021c3040 }
 dialog[open] { animation:enter .22s ease-out }
 dialog::backdrop { background:#0a233368; backdrop-filter:blur(5px) }
@@ -115,9 +114,10 @@ dialog::backdrop { background:#0a233368; backdrop-filter:blur(5px) }
 [role=option] span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 [role=option][aria-selected=true] { background:var(--tint); color:var(--blue) }
 footer { padding:12px 21px; border-top:1px solid var(--line); font-size:12px }
-@media(max-width:1180px) { kbd { font-size:10px } }
-@media(max-width:960px) {
+@media(max-width:1280px) { kbd { display:none } }
+@media(max-width:1210px) {
   .jump span,kbd { display:none }
-  .jump,.jump:hover:not(:disabled) { min-height:33px; padding:7px; margin-left:auto; border:none; justify-content:center }
+  .jump { background:transparent; padding:7px; width:34px }
+  .jump svg { width:19px; height:19px }
 }
 </style>

@@ -5,9 +5,8 @@ import { ArrowRight, Clock3, FileCode2, Plus, Search } from '@lucide/vue'
 import { query, request, useLoad } from '../api'
 import { difficulties, stages } from '../format'
 import type { Page, Problem } from '../types'
-import FlowLines from '../components/FlowLines.vue'
+import RidgeBanner from '../components/RidgeBanner.vue'
 import TopicIcon from '../components/TopicIcon.vue'
-import CodeArt from '../components/CodeArt.vue'
 import PagerBar from '../components/PagerBar.vue'
 import LoadState from '../components/LoadState.vue'
 
@@ -28,17 +27,13 @@ function navigate(page = 1) {
 
 <template>
   <div class="stack">
-    <section class="panel hero">
-      <FlowLines/>
-      <div>
-        <span class="language"><FileCode2 :size="16"/> C++17</span>
-        <h1>题目管理</h1>
-        <p>编辑题面、参考答案与测试用例，管理题目发布状态。</p>
-      </div>
-      <CodeArt />
-    </section>
+    <RidgeBanner title="题目管理">
+      <p>编辑题面、参考答案与用例，管理发布状态。</p>
+      <RouterLink class="primary button" to="/problems/new"><Plus />新建题目</RouterLink>
+    </RidgeBanner>
     <section class="panel">
       <div class="between panel-head">
+        <h2>题目列表 <small v-if="data">{{ data.total }} 道</small></h2>
         <form class="row" @submit.prevent="navigate()">
           <span class="field-icon"><Search />
             <input v-model="title" aria-label="搜索题目" type="search" placeholder="按题目名称搜索" maxlength="200">
@@ -50,8 +45,6 @@ function navigate(page = 1) {
           <button>搜索</button>
           <RouterLink v-if="route.query.title || route.query.status" to="/problems">重置</RouterLink>
         </form>
-        <RouterLink class="primary button" to="/problems/new"><Plus />新建题目</RouterLink>
-
       </div>
       <LoadState v-if="!data" :error="error" @retry="retry" />
       <template v-else>
@@ -80,16 +73,12 @@ function navigate(page = 1) {
 </template>
 
 <style scoped>
-.hero { padding:28px 36px; position:relative; overflow:hidden; display:flex; align-items:center; background:radial-gradient(ellipse at 90% 85%,#a1e9dd,transparent 48%),linear-gradient(115deg,#f2fff9,#d5f7ec 58%,#c7edf5); border-color:#c7e9e1 }
-.hero > div { z-index:1; max-width:65% }
-.language { font:650 13px var(--mono); color:var(--blue); display:flex; align-items:center; gap:7px }
-.hero h1 { margin:5px 0; font-size:clamp(26px,2.3vw,34px) }
-.hero p { color:var(--subink) }
-.hero .code-art { position:absolute; right:4%; width:min(36%,316px) }
+.primary { justify-self:start }
+.ridge p { max-width:320px; color:var(--subink) }
 .field-icon { width:clamp(190px,24vw,340px) }
 .problem { padding:21px 26px; display:grid; grid-template-columns:46px 1fr 104px 102px 104px; align-items:center; gap:20px; color:var(--ink); border-bottom:1px solid var(--line); animation:enter .4s both }
 .problem:last-child { border:0; border-radius:0 0 20px 20px }
-.problem:hover { background:var(--paper); color:var(--blue) }
+.problem:hover { background:var(--card-wash); color:var(--blue) }
 .problem:hover .action { background:var(--tint) }
 .problem:hover .action svg { transform:translateX(3px) }
 .title { min-width:0 }
@@ -104,11 +93,9 @@ function navigate(page = 1) {
   .action { grid-column:4 }
 }
 @media(max-width:680px) {
-  .hero { padding:20px }
-  .hero .code-art { width:42%; right:0 }
-  .hero p { font-size:13px; max-width:180px }
+  .ridge p { font-size:13px; max-width:52% }
   .problem { padding:16px 14px; gap:10px }
-  .problem .topic { width:36px; height:39px; border-radius:11px }
+  .problem .topic { width:36px; height:36px }
   .problem .action { font-size:0; padding:0; gap:0 }
   .title .row { gap:6px }
   .title h3 { font-size:15px }

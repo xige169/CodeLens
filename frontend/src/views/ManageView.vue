@@ -9,6 +9,7 @@ import StatementPreview from '../components/StatementPreview.vue'
 import CaseAudit from '../components/CaseAudit.vue'
 import CaseImport from '../components/CaseImport.vue'
 import CodeEditor from '../components/CodeEditor.vue'
+import TopicIcon from '../components/TopicIcon.vue'
 import LoadState from '../components/LoadState.vue'
 
 const router = useRouter()
@@ -174,6 +175,7 @@ async function save(toggle = false) {
     </div>
     <div class="between">
       <div class="row">
+        <TopicIcon v-if="data.problem" :title="data.problem.title"/>
         <h1>{{ data.problem?.title || '新建题目' }}</h1>
         <template v-if="data.problem">
           <span class="badge" :class="{good:published}">{{ stages[data.problem.status] }}</span>
@@ -200,7 +202,7 @@ async function save(toggle = false) {
         <button :class="{active:tab==='reference'}" @click="changeTab('reference')" :aria-pressed="tab==='reference'">参考答案<span v-if="changes.reference" aria-label="未保存" class="dot">●</span></button>
         <button :class="{active:tab==='cases'}" @click="changeTab('cases')" :aria-pressed="tab==='cases'">测试用例 ({{ data.draft.cases.length }})<span v-if="changes.cases" aria-label="未保存" class="dot">●</span></button>
       </div>
-      <form class="stack pad" @submit.prevent="save()">
+      <form class="stack pad" :class="tab" @submit.prevent="save()">
         <fieldset :disabled="busy" class="stack">
           <template v-if="tab === 'statement'">
             <label>题目名称<input v-model="data.draft.statement.title" required maxlength="200"></label>
@@ -238,7 +240,7 @@ async function save(toggle = false) {
               <button type="button" :disabled="data.draft.cases.length >= 100" @click="addCase"><Plus />添加用例</button>
             </div>
             <div v-if="!data.draft.cases.some(matches)" class="empty">当前没有符合条件的用例</div>
-            <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack">
+            <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack" :class="{ shared:item.visible }">
               <div class="between">
                 <div class="row">
                   <strong>#{{ index + 1 }} · {{ item.feature || (item.visible ? '公开测试' : '隐藏测试') }}</strong>
@@ -273,10 +275,21 @@ async function save(toggle = false) {
 
 <style scoped>
 .dot { font-size:10px; color:var(--amber) }
-fieldset { border:none; padding:0; margin:0 }
+fieldset { min-inline-size:0; border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
 .test strong { max-width:280px }
-form > .row:last-child { position:sticky; bottom:0; background:var(--surface); padding:12px 0; border-top:1px solid var(--line); z-index:2 }
+form > .row:last-child { position:sticky; bottom:0; background:var(--surface); padding:14px 0; border-top:1px solid var(--line); z-index:2; margin-bottom:-12px }
 .test { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:18px }
+.test { transition:background .2s,border-color .2s; scroll-margin-bottom:100px }
+.test.shared { background:var(--card-wash); border-color:var(--blue) }
+.test label.row { cursor:pointer }
+form :is(input,textarea,select) { scroll-margin-bottom:110px }
+@media(min-width:940px) {
+  .statement fieldset { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+  .statement .fields:not(.limits), .statement .limits { grid-column:2; grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .statement .fields:not(.limits) { grid-row:2; grid-template-columns:1fr; gap:12px }
+  .statement fieldset > label:nth-child(3) { grid-row:2; height:100%; grid-template-rows:auto 1fr }
+  .statement fieldset > label:nth-child(3) textarea { min-height:100% }
+}
 @media(min-width:760px) { .limits { grid-template-columns:repeat(3,1fr) } }
 </style>

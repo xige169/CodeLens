@@ -49,10 +49,11 @@ onBeforeUnmount(() => editor?.destroy())
 
 <style scoped>
 .editor { min-width:0; overflow:hidden; border-radius:10px }
-.editor :deep(.cm-editor) { height:clamp(340px,52vh,670px); background:#182339 }
-.editor :deep(.cm-gutters) { background:#182339; color:#8a99b7; padding:0 8px }
+.editor :deep(.cm-editor) { height:clamp(340px,52vh,670px); background:#122534 }
+.editor :deep(.cm-gutters) { background:#122534; color:#8da6b8; padding:0 8px }
 .editor :deep(.cm-scroller) { font:14px/1.85 var(--mono); overflow:auto }
+.editor :deep(.cm-activeLine) { background:#20394a }
 .editor :deep(.cm-content) { padding:18px 0 }
 .editor :deep(.cm-line.diagnostic-line) { background:#e5a11c33; box-shadow:inset 3px 0 #ffce64 }
-.editor :deep(.cm-focused) { outline:2px solid #577eff; outline-offset:-2px }
+.editor :deep(.cm-focused) { outline:2px solid #42baa9; outline-offset:-2px }
 </style>

@@ -48,10 +48,10 @@ const groups = computed(() => {
 
 <style scoped>
 .audit { border:1px solid var(--line); border-radius:12px; padding:14px 18px; font-size:14px }
-.audit span, p { color:var(--subink) }
+.audit > div span, p { color:var(--subink) }
 p { margin-top:8px }
 ul { margin:8px 0 0; padding:0; max-height:220px; overflow:auto }
-li { background:#fff7e6; border-radius:8px; padding:8px 12px; color:#774609 }
+li { background:color-mix(in srgb,#ffad38 14%,var(--surface)); border-radius:8px; padding:8px 12px; color:var(--amber) }
 li + li { margin-top:6px }
 li span { color:inherit }
 li button { min-height:32px; padding:4px 10px; color:var(--blue) }

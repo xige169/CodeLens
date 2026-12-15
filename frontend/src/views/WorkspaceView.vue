@@ -172,9 +172,9 @@ async function submit() {
           <button class="link mobile-jump" @click="jumpTo(coding)">跳到代码编辑区 ↓</button>
         </ProblemStatement>
       </section>
-      <section ref="coding" class="panel pad stack coding" tabindex="-1" aria-label="代码编辑区">
+      <section ref="coding" class="panel coding" tabindex="-1" aria-label="代码编辑区">
         <button v-if="!focused" class="link mobile-jump" @click="jumpTo(statement)">返回题面 ↑</button>
-        <div class="between">
+        <div class="between filebar">
           <h2 class="row"><FileCode2 />main.cpp</h2>
           <div class="row tools">
             <span v-if="data.options.judgeMode === 'DOCKER'" class="badge good">Docker 真实判题</span>
@@ -212,7 +212,7 @@ async function submit() {
         <CodeEditor v-model="code" label="C++ 源码" />
         <p v-if="unknownExample && !stale" class="notice">当前代码与公开示例不一致。模拟判题不会编译源码，若未命中预置数据，本轮将无法评分。</p>
         <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
-        <div class="between">
+        <div class="between dock">
           <span class="muted" :class="{ danger: code.length > 65536 }">{{ code.length }} / 65536 字符</span>
           <button v-if="stale" class="primary" :disabled="busy" @click="refreshProblem">
             <RefreshCw />{{ busy ? '正在更新…' : '更新题面' }}
@@ -227,30 +227,52 @@ async function submit() {
 </template>
 
 <style scoped>
-.workspace { grid-template-columns:minmax(0,4fr) minmax(0,6fr); align-items:start }
-.workspace section:first-child { background:linear-gradient(140deg,var(--card-wash),var(--surface) 36%) }
-.workspace .notice { font-size:13px }
-.coding h2 { font:650 16px var(--mono) }
-.coding h2 svg { color:var(--blue) }
-.coding { gap:16px }
+.workspace { grid-template-columns:minmax(0,39fr) minmax(0,61fr); align-items:start; gap:16px }
+.workspace section:first-child { gap:17px; padding:22px 25px }
+.workspace .notice { font-size:13px; padding:10px 14px }
+.coding { display:flex; flex-direction:column; overflow:hidden }
+.coding > * { flex-shrink:0; padding:10px 18px }
+.coding > .notice,.coding > .alert { border-radius:0 }
+.coding .filebar { padding:10px 16px; gap:6px; background:#1e3747; color:#f6fbfc }
+.filebar .link,.filebar .icon { color:#a1e7dd }
+.filebar .icon:hover { background:#ffffff14 }
+.filebar .badge { color:#e4f0f6; background:#3a5466 }
+.filebar .warn { background:#554737; color:#ffcf91 }
+.filebar .good { background:#194e4a; color:#98fadb }
+.coding h2 { font:650 15px var(--mono) }
+.coding h2 svg { color:#69e7cf }
+.coding .editor { border-radius:0; padding:0; flex:1 0 245px; background:#122534; position:relative }
+.coding :deep(.cm-editor) { height:100%; position:absolute; inset:0 }
+.dock { padding:12px 17px; gap:10px }
+.dock .muted { font:12px var(--mono) }
 .workspace.focused { grid-template-columns:minmax(0,1fr) }
-.focused :deep(.cm-editor) { height:clamp(320px,calc(100svh - 340px),880px) }
+@media(min-width:901px) {
+  .workspace section:first-child { max-height:max(550px,calc(100svh - 170px)); overflow:auto; scrollbar-width:thin }
+  .coding { min-height:max(550px,calc(100svh - 170px)) }
+  .focused .coding { animation:widen .45s var(--ease) }
+  @keyframes widen { from { clip-path:inset(0 0 0 40% round 18px) } to { clip-path:inset(0 round 18px) } }
+}
 @media(max-width:620px) {
   .coding .tools { gap:5px; flex:1; justify-content:flex-end }
   .coding .tools .badge { padding:0 6px }
   .coding .tools .badge:nth-child(2) { display:none }
   .coding .between { gap:6px }
   .coding h2 { font-size:14px; gap:4px }
-  .coding .primary { min-width:0 }
+  .coding .dock .primary { min-width:0 }
 }
 .coding .primary { min-width:140px }
 .notice .row:not(:empty) { margin-top:8px }
-.examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:#a9d2c9 }
+.examples button { padding:5px 10px; min-height:34px; font-size:13px; color:var(--blue); border-color:var(--edge) }
 .examples button:disabled { background:transparent; color:var(--subink); opacity:1 }
 .mobile-jump { display:none }
 @media(max-width:900px) {
   .workspace { grid-template-columns:minmax(0,1fr) }
   .workspace section { scroll-margin-top:12px }
+  .coding .editor { flex-basis:clamp(265px,42svh,510px) }
+  .focused .editor { flex-basis:max(285px,calc(100svh - 360px)) }
+  .workspace section:first-child { padding:18px }
+  .examples { gap:5px }
+  .examples button { padding-inline:7px; font-size:12px }
   .mobile-jump { display:inline-flex; justify-self:start; min-height:36px }
 }
 </style>

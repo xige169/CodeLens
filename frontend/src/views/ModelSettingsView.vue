@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { Cable, Eye, EyeOff, KeyRound, LockKeyhole, Save, Server, Trash2 } from '@lucide/vue'
 import { ApiError, message, request, useLoad } from '../api'
-import FlowLines from '../components/FlowLines.vue'
+import FieldTitle from '../components/FieldTitle.vue'
 import LoadState from '../components/LoadState.vue'
 
 type Mode = 'MOCK' | 'ONLINE'
@@ -174,7 +174,7 @@ async function apply(action: 'test' | 'save' | 'clear') {
   <LoadState v-if="!data" :error="error" @retry="retry" />
   <div v-else class="stack">
     <div class="between">
-      <h1>大模型接入</h1>
+      <FieldTitle item="radio" title="大模型接入"/>
       <span v-if="dirty" class="badge warn">有未保存的更改</span>
     </div>
     <div class="layout">
@@ -233,7 +233,6 @@ async function apply(action: 'test' | 'save' | 'clear') {
       </form>
       <aside class="stack">
         <div class="current pad">
-          <FlowLines/>
           <span class="row"><i/>当前生效 · {{ data.mode === 'ONLINE' ? '在线模型' : '模拟模式' }}</span>
           <h2>{{ data.mode === 'ONLINE' ? data.model : '本地模拟' }}</h2>
           <small>{{ data.mode === 'ONLINE' ? '新提交与复评使用此模型' : '仅支持预置源码的模拟反馈' }}</small>
@@ -251,20 +250,21 @@ async function apply(action: 'test' | 'save' | 'clear') {
 </template>
 
 <style scoped>
-.current { position:relative; background:linear-gradient(125deg,#102c3b,#185c5b); overflow:hidden; border-radius:20px; color:white }
-.current .flow { color:#8cfde528 }
+.current { position:relative; background:linear-gradient(90deg,#041a32f5,#06213d70),url(/scenes/ridge-night.webp) 48% 50% / cover; overflow:hidden; border-radius:20px; color:white }
+
 .current span,.current small,.current h2 { position:relative }
 .current span { font-size:13px; color:#acffe6 }
-.current small { color:#d0efe9 }
+.current small { color:#e3f7ff }
 .current h2 { font-size:22px; margin:12px 0 3px }
 .current i { width:7px; height:7px; border-radius:50%; background:#74edc6; box-shadow:0 0 0 4px #66f9dc24 }
 .key-field { display:grid; gap:7px }
 .key-field input { padding-right:48px }
 .key-field button { position:absolute; right:6px }
-.layout { display:grid; gap:24px; grid-template-columns:minmax(0,2fr) minmax(270px,1fr); align-items:start }
+.layout { display:grid; gap:20px; grid-template-columns:minmax(0,2fr) minmax(270px,1fr); align-items:start }
 small[role="alert"] { color:var(--red) }
 fieldset { border:0; gap:17px; margin:0; min-inline-size:0 }
 .choice { display:flex; transition:background .2s,border-color .2s; gap:12px; align-items:center; border:1px solid var(--line); padding:15px; border-radius:10px; cursor:pointer }
+.choice:hover { border-color:var(--blue) }
 .choice.selected { border-color:var(--blue); background:var(--tint); color:var(--blue) }
 .choice input { width:16px; height:16px; flex:none; margin:0; accent-color:var(--blue) }
 .choice small { display:block; margin-top:3px }

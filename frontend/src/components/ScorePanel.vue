@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount, nextTick } from 'vue'
 import { CircleCheck, CircleMinus, ChartNoAxesCombined, ChartSpline, ArrowUpRight, X } from '@lucide/vue'
-import FlowLines from './FlowLines.vue'
 import { request, message, query } from '../api'
 import { dateTime, dimensions } from '../format'
 import type { Dimension, Report, Standards, Page, HistoryRow, Submission } from '../types'
@@ -116,7 +115,6 @@ function basis(row: Dimension) {
     </div>
     <div class="scores" :class="{ compact: !complete }">
       <div class="summary">
-        <FlowLines />
         <div class="row"><ChartNoAxesCombined :size="18" />{{ score === null ? '无综合评分' : '综合得分' }}</div>
         <div class="number"><strong data-testid="total-score">{{ score ?? '—' }}</strong><span v-if="score !== null"> / 100</span></div>
         <div v-if="report.testSummary && report.verdict !== 'CE'" class="counts">
@@ -151,7 +149,7 @@ function basis(row: Dimension) {
         </svg>
       </div>
       <div v-if="report.verdict === 'CE'" class="no-score"><h2>先解决编译错误</h2><p>编译未通过，本轮不计入分数。请从编译器报告的第一处错误开始修改。</p></div>
-      <div v-else class="metrics">
+      <div v-else class="metrics dimensions">
         <div v-for="(item,i) in items" :key="item.dimension" class="metric">
           <div class="between"><span>{{ item.title }}
               <small v-if="comparing && item.score!==null && reference[i]?.score!=null" class="delta"
@@ -196,33 +194,33 @@ function basis(row: Dimension) {
   .key { gap:7px; font-size:12px }
   .metrics .metric:has(.delta) .between { display:grid; grid-template-columns:1fr }
 }
-.scores { display:grid; grid-template-columns:minmax(202px,25%) minmax(245px,1fr) minmax(225px,32%); padding:22px; align-items:center; gap:clamp(14px,2vw,30px) }
+.scores { display:grid; grid-template-columns:minmax(202px,25%) minmax(245px,1fr) minmax(225px,32%); padding:17px; align-items:center; gap:clamp(14px,2vw,30px) }
 .scores.compact { grid-template-columns:minmax(210px,28%) 1fr }
-.summary { position:relative; overflow:hidden; align-self:stretch; border-radius:16px; background:radial-gradient(ellipse at 100% 26%,#1c6966,transparent 71%),linear-gradient(160deg,#153c49,#102634); color:#cce8e6; padding:24px; display:flex; flex-direction:column; justify-content:center; gap:10px }
-.summary .flow { width:190%; left:-48%; color:#6effd627 }
+.summary { position:relative; overflow:hidden; align-self:stretch; border-radius:16px; background:linear-gradient(90deg,#051c35ed,#0418326e),url(/scenes/valley-night.webp) 90% center / cover; color:#edfaff; padding:20px; display:flex; flex-direction:column; justify-content:center; gap:10px }
+.number { animation:enter .5s var(--ease) }
 .summary > div { position:relative }
-.summary svg:not(.flow) { color:#7df2cb }
+.summary svg { color:#7df2cb }
 .number { display:flex; gap:9px; align-items:baseline }
 .number strong { font-size:clamp(46px,4.4vw,68px); line-height:1.24; color:white; letter-spacing:-.055em; font-weight:800 }
 .counts { padding-top:15px; border-top:1px solid #ffffff29; display:grid; gap:10px; font-size:13px }
 .counts b { margin-left:auto; color:white }
-.chart svg { display:block; width:100%; height:264px }
+.chart svg { display:block; width:100%; height:224px }
 .unfold { transform-origin:170px 132px; animation:unfold 1.05s cubic-bezier(.19,.89,.24,1.15) both }
 @keyframes unfold { from { transform:scale(.015); opacity:.15 } to { transform:scale(1); opacity:1 } }
-.metrics { display:grid; gap:16px; padding-right:12px }
+.metrics { display:grid; gap:12px; padding-right:12px }
 .metric .between { font-weight:600; margin-bottom:7px }
 .metric b { font-size:17px; color:var(--ink) }
 .track { height:7px; border-radius:9px; background:var(--track) }
-.track div { height:100%; border-radius:inherit; background:linear-gradient(95deg,#079886,#48ccac); transform-origin:left; animation:grow .8s .12s both }
-.metric:nth-child(2) .track div { background:linear-gradient(90deg,#3374bc,#61b2ed) }
-.metric:nth-child(3) .track div { background:linear-gradient(90deg,#685bba,#a492e7) }
-.metric:nth-child(4) .track div { background:linear-gradient(90deg,#db8d34,#ffc368) }
+.track div { height:100%; border-radius:inherit; background:var(--dimension); transform-origin:left; animation:grow .68s var(--ease) both }
+.metric:nth-child(2) .track div { animation-delay:80ms }
+.metric:nth-child(3) .track div { animation-delay:160ms }
+.metric:nth-child(4) .track div { animation-delay:240ms }
 @keyframes grow { from { transform:scaleX(0) } }
 .no-score { padding:22px }
 .no-score p { margin-top:10px; color:var(--muted) }
 details { border:0; border-top:1px solid var(--line); border-radius:0; padding:0 10px; color:var(--blue) }
 details .stack { color:var(--ink); grid-template-columns:repeat(2,minmax(0,1fr)); padding-bottom:22px }
-@media(max-width:1120px) {
+@media(max-width:890px) {
   .scores { grid-template-columns:1fr 1fr }
   .scores:not(.compact) .metrics { grid-column:1/-1; grid-template-columns:1fr 1fr; padding:0 }
 }
@@ -230,12 +228,13 @@ details .stack { color:var(--ink); grid-template-columns:repeat(2,minmax(0,1fr))
   .scores,.scores.compact { grid-template-columns:minmax(0,1fr); padding:14px }
   .summary { display:grid; grid-template-columns:1fr auto; padding:16px; gap:4px 12px; align-items:center }
   .number { grid-column:1; gap:5px }
-  .number strong { font-size:38px }
+  .number strong { font-size:36px }
+  .number { font-size:12px }
   .counts,.summary > span { grid-row:1/3; grid-column:2; border:0; padding:0 }
   .counts .row { gap:5px; font-size:12px }
   .counts svg { display:none }
   .counts b { min-width:32px }
-  .chart svg { height:219px }
+  .chart svg { height:192px }
   .metric .between { gap:3px; font-size:12px }
   .metric b { font-size:14px }
   .no-score { padding:6px }

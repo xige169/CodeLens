@@ -54,7 +54,7 @@ dialog::backdrop { background:#09233185; backdrop-filter:blur(6px) }
 header,footer { flex:none; padding:14px 24px }
 header { color:var(--blue); border-bottom:1px solid var(--line); flex-wrap:nowrap }
 header .row { gap:7px }
-section { overflow:auto; overscroll-behavior:contain; background:linear-gradient(140deg,var(--card-wash),var(--surface) 36%); outline-offset:-3px }
+section { overflow:auto; overscroll-behavior:contain; outline-offset:-3px }
 footer { border-top:1px solid var(--line) }
 footer span { flex:1; min-width:120px }
 @media(max-width:620px) {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ClipboardList, ArrowUpRight, Files, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
+import { ClipboardList, ArrowUpRight, RefreshCw, Search, SlidersHorizontal } from '@lucide/vue'
 import { query, request, teacher, useLoad } from '../api'
 import { dateTime, statuses, terminal, verdicts } from '../format'
 import type { Dictionary, HistoryRow, Page } from '../types'
 import EvaluationModes from '../components/EvaluationModes.vue'
 import PagerBar from '../components/PagerBar.vue'
+import FieldTitle from '../components/FieldTitle.vue'
 import LoadState from '../components/LoadState.vue'
 import VerdictBadge from '../components/VerdictBadge.vue'
 
@@ -71,10 +72,9 @@ function reset() {
 <template>
   <div class="stack">
     <div class="between">
-      <div>
-        <h1>{{ submissions ? '提交记录' : '评测历史' }}</h1>
+      <FieldTitle :item="submissions ? 'clipboard' : 'monitor'" :title="submissions ? '提交记录' : '评测历史'">
         <p class="muted">{{ teacher ? '全部学生' : '我的记录' }} · {{ triage ? '每位学生同一道题、同一版本只显示所选时段内的最后一次提交' : submissions ? '每次提交显示最新一轮评测结果' : '每轮评测独立保留，包含教师发起的复评' }}</p>
-      </div>
+      </FieldTitle>
       <div class="actions">
         <RouterLink v-if="triageAvailable" class="button" :class="{ primary: triage }"
           :to="{path, query: { ...route.query, triage: triage ? undefined : '1', bucket: undefined, page: undefined }}">
@@ -139,7 +139,7 @@ function reset() {
       <LoadState v-if="!data" :error="error" @retry="retry" />
       <template v-else>
         <div v-if="!data.list.items.length" class="empty">
-          <Files :size="32" />
+          <img src="/logo.svg" width="54" alt="">
           <h2>暂无符合条件的记录</h2>
           <RouterLink v-if="!teacher" to="/problems">前往练习题库</RouterLink>
         </div>
@@ -203,7 +203,12 @@ function reset() {
   .buckets strong { font-size:19px }
   .detail .attempts { margin-bottom:5px }
 }
-h1 + p { margin-top:6px }
+.actions button:hover svg { transform:rotate(120deg) }
+.actions button svg { transition:transform .4s var(--ease) }
+.more { animation:enter .3s var(--ease) }
+.points strong { font-family:var(--mono) }
+.buckets button[aria-pressed=true] strong { animation:enter .36s var(--ease) }
+
 .panel { overflow:hidden }
 .panel-head { gap:16px }
 .filter { display:flex; gap:12px }
@@ -232,7 +237,7 @@ tr:last-child td { border:0 }
 @media(max-width:1180px) {
   .time { white-space:normal; width:104px; line-height:1.45 }
 }
-@media(max-width:880px),(min-width:961px) and (max-width:1080px) {
+@media(max-width:990px) {
   table,tbody { display:block }
   thead { display:none }
   tr { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:18px; align-items:center; border-bottom:1px solid var(--line) }
@@ -253,7 +258,7 @@ tr:last-child td { border:0 }
   .filter .field-icon,.filter > input[type=search] { grid-column:1/-1 }
   .filter button { grid-column:1/-1 }
   .more { grid-template-columns:minmax(0,1fr) }
-  .stack > .between { align-items:start; gap:8px; flex-wrap:wrap }
+  .stack > .between { align-items:start; gap:10px; flex-wrap:wrap }
   .stack > .between > button { flex:none; padding:7px 10px }
   .author .avatar { display:none }
   .verdict { justify-self:start }

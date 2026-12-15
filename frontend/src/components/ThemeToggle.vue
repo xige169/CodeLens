@@ -21,22 +21,12 @@ async function toggle(event:MouseEvent) {
 }
 </script>
 <template>
-  <button type="button" class="theme-toggle" :aria-label="dark ? '切换浅色模式' : '切换深色模式'" @click="toggle">
-    <component :is="dark ? Sun : Moon"/><span>{{ dark ? '浅色模式' : '深色模式' }}</span>
-    <i :class="{night:dark}"></i>
+  <button type="button" class="icon theme-toggle" :title="dark ? '切换浅色模式' : '切换深色模式'"
+    :aria-label="dark ? '切换浅色模式' : '切换深色模式'" @click="toggle">
+    <component :is="dark ? Sun : Moon"/>
   </button>
 </template>
 <style scoped>
-.theme-toggle,.theme-toggle:hover:not(:disabled) { color:#bfdbdf; background:transparent; border:0; padding:10px; gap:11px; font-size:13px }
-.theme-toggle:hover:not(:disabled) { background:#ffffff10; color:white }
-.theme-toggle svg { transition:transform .36s }
-.theme-toggle:hover svg { transform:rotate(-22deg) }
-i { margin-left:auto; height:17px; width:31px; border-radius:50px; background:#3b5661; padding:3px }
-i:before { content:''; background:#e4f8fc; display:block; width:11px; height:11px; border-radius:50%; transition:transform .2s }
-.night { background:#148778 }
-.night:before { transform:translateX(14px) }
-@media(max-width:960px) {
-  i,span { display:none }
-  .theme-toggle,.theme-toggle:hover:not(:disabled) { padding:7px; min-height:33px; background:#ffffff0b }
-}
+.theme-toggle svg { transition:transform .45s var(--ease); width:20px; height:20px }
+.theme-toggle:hover svg { transform:rotate(-30deg) }
 </style>

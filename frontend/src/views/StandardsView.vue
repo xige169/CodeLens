@@ -4,6 +4,7 @@ import { Search } from '@lucide/vue'
 import { request, useLoad } from '../api'
 import { dimensions } from '../format'
 import type { Dictionary, Standards } from '../types'
+import FieldTitle from '../components/FieldTitle.vue'
 import LoadState from '../components/LoadState.vue'
 
 const { data, error, retry } = useLoad(async signal => {
@@ -21,11 +22,11 @@ const categories = computed(() => Object.entries(data.value?.dictionary.categori
 
 <template>
   <LoadState v-if="!data" :error="error" @retry="retry" />
-  <div v-else class="stack">
-    <h1>评分标准</h1>
-    <section class="panel pad stack">
+  <div v-else class="stack standards">
+    <FieldTitle item="guide" title="评分标准"/>
+    <section class="panel pad stack rubric">
       <h2>成绩构成</h2>
-      <div class="weights">
+      <div class="weights dimensions">
         <span v-for="(_,key) in dimensions" :key="key" :style="{flex:data.rules.weights[key]}">{{ data.rules.weights[key] }}%</span>
       </div>
       <div v-for="(title,key) in dimensions" :key="key" class="criterion">
@@ -44,7 +45,7 @@ const categories = computed(() => Object.entries(data.value?.dictionary.categori
       <p v-if="!categories.length" class="empty">未找到匹配的错误类型</p>
       <div class="groups">
       <details v-for="[category,group] in categories" :key="category" :open="!!search.trim()">
-        <summary>{{ group.name }}</summary>
+        <summary>{{ group.name }}<small>{{ Object.keys(group.subtypes).length }}</small></summary>
         <div>
           <div v-for="(name,key) in group.subtypes" :key="key" class="between">
             <span>{{ name }}</span><code>{{ key }}</code>
@@ -57,20 +58,23 @@ const categories = computed(() => Object.entries(data.value?.dictionary.categori
 </template>
 
 <style scoped>
-.weights { display:flex; overflow:hidden; border-radius:11px; font-size:14px; font-weight:700; text-align:center; color:white; gap:3px }
-.weights span { padding:13px 0; background:linear-gradient(110deg,#068975,#147b71); animation:grow .65s ease-out }
-@keyframes grow { from { flex-basis:0; flex-grow:1 } }
-.weights span:nth-child(2) { background:#3074b4 }
-.weights span:nth-child(3) { background:#7159b7 }
-.weights span:nth-child(4) { background:#ae601c }
-.criterion { display:flex; flex-wrap:wrap; gap:6px 24px; align-items:baseline }
-.criterion h3 { width:182px }
-.criterion h3:before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--blue); margin-right:10px }
-.criterion:nth-child(4) h3:before { background:#3074b4 }
-.criterion:nth-child(5) h3:before { background:#7159b7 }
-.criterion:nth-child(6) h3:before { background:#ae601c }
-.criterion p { flex:1 1 60%; color:var(--subink) }
-.groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:12px; align-items:start }
+.standards { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); align-items:start }
+.standards > :first-child { grid-column:1/-1 }
+.weights { display:flex; border-radius:12px; font:650 14px var(--mono); text-align:center; color:white; gap:3px; overflow:hidden }
+.weights span { padding:15px 0; background:var(--dimension); animation:grow .78s var(--ease) both }
+@keyframes grow { from { flex-grow:1 } }
+.criterion { display:grid; gap:6px }
+.criterion h3:before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; background:var(--dimension); margin-right:10px }
+.criterion p { padding-left:20px; color:var(--subink); font-size:14px }
+.groups { display:grid; gap:10px }
+summary small { float:right; font:13px/22px var(--mono) }
+details { transition:background .25s }
+details:hover { background:var(--paper) }
+@media(max-width:940px) { .standards { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:500px) {
+  .field-icon { width:100% }
+  .weights { font-size:11px }
+}
 details[open] { border-color:var(--blue); background:var(--card-wash) }
 details .between { padding:10px 6px; border-top:1px solid var(--line); gap:4px }
 code { color:var(--muted); overflow-wrap:anywhere; font-size:12px }

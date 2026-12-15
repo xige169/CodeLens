@@ -7,6 +7,7 @@ import { dateTime, statuses, terminal } from '../format'
 import type { Dictionary, Dimension, HistoryRow, Judge, Report, Standards, Submission, Ticket } from '../types'
 import EvaluationModes from '../components/EvaluationModes.vue'
 import EvaluationProgress from '../components/EvaluationProgress.vue'
+import TopicIcon from '../components/TopicIcon.vue'
 import LoadState from '../components/LoadState.vue'
 import CodeEditor from '../components/CodeEditor.vue'
 import SourceComparison from '../components/SourceComparison.vue'
@@ -150,7 +151,7 @@ async function repeat() {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="stack report">
     <div class="between">
       <RouterLink class="back" to="/evaluations"><ArrowLeft />评测历史</RouterLink>
       <RouterLink v-if="report" class="row" :to="{ path:'/evaluations', query:{submissionId:report.submissionId} }">
@@ -163,6 +164,7 @@ async function repeat() {
       <div class="between">
         <div>
           <div class="row">
+            <TopicIcon :title="data.submission.problem.title"/>
             <h1>{{ data.submission.problem.title }}</h1>
             <VerdictBadge :verdict="report.verdict" />
             <span class="badge" :class="report.status === 'COMPLETED' ? 'good' : 'warn'">{{ statuses[report.status] }}</span>
@@ -203,7 +205,7 @@ async function repeat() {
           <button v-for="(name,key) in {feedback:'诊断与反馈',tests:'测试详情',source:'提交源码',snapshot:'题目快照'}"
             :key="key" :class="{active:tab === key}" :aria-pressed="tab === key" @click="changeTab(key)">{{ name }}</button>
         </div>
-        <div class="stack pad">
+        <div class="stack pad" :key="tab">
           <template v-if="tab === 'feedback'">
             <div v-if="data.judge?.compileLog && report.verdict === 'CE'">
               <h3>编译信息</h3><pre>{{ data.judge.compileLog }}</pre>
@@ -302,14 +304,18 @@ async function repeat() {
 </template>
 
 <style scoped>
+.report { gap:15px }
+.report > .notice { font-size:13px; padding-block:9px }
 .source-note { border-left:3px solid #dda52e; background:var(--card-wash); padding:12px 16px; border-radius:6px }
 .source-note p { color:var(--subink); margin-top:6px }
 .locate { font-size:14px; min-height:34px }
-.meta { margin-top:8px; gap:7px }
+.meta { margin-top:5px; gap:7px }
+.topic { width:38px; height:38px }
 .meta svg:not(:first-child) { margin-left:8px }
 .diagnosis { padding:0 0 20px; border-bottom:1px solid var(--line) }
 .diagnosis:last-child { border:0; padding:0 }
 .diagnosis h3 { font-size:17px }
+.advice { padding:12px 16px; border-radius:10px; background:var(--accent-wash) }
 .evidence { margin-top:13px; gap:7px }
 .evidence button { font-size:13px }
 .diagnosis .muted { font-size:12px }
@@ -317,8 +323,8 @@ async function repeat() {
 .diagnosis p,pre,.teaching > div,.teaching p,.teaching button { margin-top:13px }
 .advice { color:var(--subink) }
 .advice strong { color:var(--ink); margin-right:8px }
-.advice svg { color:#078776; vertical-align:middle; margin-right:6px }
-.teaching { background:linear-gradient(110deg,var(--card-wash),var(--accent-wash)); border:1px solid var(--line); border-radius:14px; padding:19px 22px; color:var(--subink) }
+.advice svg { color:var(--blue); vertical-align:middle; margin-right:6px }
+.teaching { background:var(--card-wash); border:1px solid var(--line); border-radius:14px; padding:19px 22px; color:var(--subink) }
 .teaching h3 { color:var(--blue) }
 .muted { overflow-wrap:anywhere }
 .foot { justify-content:center; font-size:12px }

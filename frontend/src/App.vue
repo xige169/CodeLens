@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { BookOpen, ChartNoAxesColumn, Files, LogOut, Ruler, Plug, ChevronRight } from '@lucide/vue'
+import { Compass, ChartNoAxesColumn, Files, LogOut, BookOpen, Plug } from '@lucide/vue'
 import { logout, message, restore, teacher, user } from './api'
 import ThemeToggle from './components/ThemeToggle.vue'
 import QuickJump from './components/QuickJump.vue'
@@ -13,10 +13,10 @@ const ready = ref(false)
 const busy = ref(false)
 const error = ref('')
 const links = [
-  { path: '/problems', icon: BookOpen, title: '练习题库', admin: '题目管理' },
+  { path: '/problems', icon: Compass, title: '练习题库', admin: '题目管理' },
   { path: '/submissions', icon: Files, title: '提交记录' },
   { path: '/evaluations', icon: ChartNoAxesColumn, title: '评测历史' },
-  { path: '/standards', icon: Ruler, title: '评分标准' },
+  { path: '/standards', icon: BookOpen, title: '评分标准' },
 ]
 restore().finally(() => ready.value = true)
 
@@ -40,20 +40,17 @@ async function signOut() {
   <LoginView v-else-if="!user" />
   <div v-else class="shell">
     <header class="app-header">
-      <div class="bar">
+      <div class="bar wrap">
         <RouterLink class="brand" to="/problems"><img src="/logo.svg" alt="">CodeLens</RouterLink>
-        <QuickJump :links="teacher ? [...links, {title:'模型接入',path:'/model-settings'}] : links" />
         <nav aria-label="主导航">
           <RouterLink v-for="link in links" :key="link.path" :to="link.path"
             :class="{ active: route.path.startsWith(link.path) }">
             <component :is="link.icon" :size="19" />
-            <span>{{ teacher && link.admin ? link.admin : link.title }}</span><ChevronRight class="nav-tip" :size="15" />
+            <span>{{ teacher && link.admin ? link.admin : link.title }}</span>
           </RouterLink>
-          <RouterLink v-if="teacher" to="/model-settings" active-class="active"><Plug :size="19" /><span>模型接入</span><ChevronRight class="nav-tip" :size="15" /></RouterLink>
+          <RouterLink v-if="teacher" to="/model-settings" active-class="active"><Plug :size="19" /><span>模型接入</span></RouterLink>
         </nav>
-        <svg class="rail-waves" aria-hidden="true" viewBox="0 0 224 220" fill="none">
-          <path v-for="i in 30" :key="i" :d="'M-10 '+(156+i*2)+' C 80 '+(220-i*4)+' 108 '+(20+i*6)+' 240 '+(75+i*3)" stroke="currentColor" stroke-width=".75"/>
-        </svg>
+        <QuickJump :links="teacher ? [...links, {title:'模型接入',path:'/model-settings'}] : links" />
         <ThemeToggle/>
         <div class="account">
           <div class="avatar">{{ Array.from(user.username)[0].toUpperCase() }}</div>
