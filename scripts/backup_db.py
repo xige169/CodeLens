@@ -8,9 +8,12 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import zlib
+
+from backup_check import check
 
 
-def backup(options: Path, schema: str, destination: Path) -> None:
+def backup(options: Path, schema: str, destination: Path) -> str:
     """Publish a complete gzip atomically; never publish a failed partial dump."""
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", schema):
         raise ValueError("MySQL schema must be an explicit simple name")
@@ -49,6 +52,11 @@ def backup(options: Path, schema: str, destination: Path) -> None:
                     raise OSError("mysqldump returned no complete backup; check connection, version and privileges")
             raw.flush()
             os.fsync(raw.fileno())
+        # A successful mysqldump may only contain the tables visible to the account.
+        try:
+            digest = check(temporary)
+        except (OSError, EOFError, zlib.error) as err:
+            raise ValueError("Dump failed gzip verification") from err
         # link is both atomic and exclusive, including if another job publishes meanwhile.
         os.link(temporary, destination)
         dir_fd = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -56,6 +64,7 @@ def backup(options: Path, schema: str, destination: Path) -> None:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
+        return digest
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
@@ -68,10 +77,10 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True, help="New local .sql.gz output path")
     args = parser.parse_args()
     try:
-        backup(args.options, args.schema, args.output)
+        digest = backup(args.options, args.schema, args.output)
     except (ValueError, OSError) as err:
         parser.exit(1, f"Backup failed: {err}\n")
-    print(f"Backup written: {args.output}")
+    print(f"Backup written: {args.output}\nSHA-256: {digest}")
 
 
 if __name__ == "__main__":
