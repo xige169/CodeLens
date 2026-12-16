@@ -24,6 +24,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -53,22 +57,15 @@ jobs:
           teacher_password="$(openssl rand -hex 24)"
           verification_dir="$(mktemp -d)"
           cd backend
+          launch_id="$(node -p 'require("node:crypto").randomUUID()')"
+          export CODELENS_LAUNCH_ID="$launch_id"
           APP_TEACHER_PASSWORD="$teacher_password" APP_MODEL_KEY_FILE="$verification_dir/model.key" \
             APP_JUDGE_MODE="$CODELENS_SMOKE_JUDGE_MODE" APP_SEED=true SPRING_PROFILES_ACTIVE=test TEST_DB_URL='' \
             SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18184 \
             ./mvnw -B -ntp spring-boot:test-run >"$verification_dir/application.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; rm -rf "$verification_dir"' EXIT
-          ready=0
-          for attempt in {1..180}; do
-            if curl --fail --silent --max-time 1 http://127.0.0.1:18184/api/v1/health/ready >/dev/null; then
-              ready=1
-              break
-            fi
-            kill -0 "$pid" 2>/dev/null || break
-            sleep 1
-          done
-          if [[ "$ready" != 1 ]]; then
+          if ! node ../.github/ci/wait-for-backend.mjs "$pid"; then
             echo "The isolated CodeLens server failed to start; check the ordinary Verify CodeLens workflow."
             exit 1
           fi

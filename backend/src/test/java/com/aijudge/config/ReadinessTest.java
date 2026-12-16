@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 class ReadinessTest {
     private final ApplicationAvailability availability = mock(ApplicationAvailability.class);
     private final DataSource dataSource = mock(DataSource.class);
-    private final ReadinessController health = new ReadinessController(availability, dataSource);
+    private final ReadinessController health = new ReadinessController(availability, dataSource, "");
 
     @Test
     void doesNotCreateDbConnectionBeforeStartupFinishes() {
@@ -32,9 +32,19 @@ class ReadinessTest {
         when(connection.isValid(2)).thenReturn(true);
         var result = health.ready();
         assertThat(result.getStatusCode().value()).isEqualTo(200);
+        assertThat(result.getHeaders().getFirst("X-CodeLens-Launch-Id")).isNull();
         assertThat(result.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(result.getBody()).isEqualTo(Map.of("status", "UP"));
         verify(connection).close();
+    }
+
+    @Test
+    void launcherMarkerIsBoundToServerConfiguration() {
+        var id = java.util.UUID.randomUUID().toString();
+        var controller = new ReadinessController(availability, dataSource, id);
+        assertThat(controller.ready().getHeaders().getFirst("X-CodeLens-Launch-Id")).isEqualTo(id);
+        assertThatThrownBy(() -> new ReadinessController(availability, dataSource, "invalid"))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
