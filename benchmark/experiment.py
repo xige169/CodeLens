@@ -108,7 +108,7 @@ def mode_for(args):
     return "REHEARSAL"
 
 
-def read_run(folder, data, release_hash):
+def read_run(folder, data, release_hash, *, resume=False):
     config = tool.read(folder / "run.json")
     strategies = config["strategies"]
     require(isinstance(strategies, list) and strategies and len(set(strategies)) == len(strategies)
@@ -124,35 +124,49 @@ def read_run(folder, data, release_hash):
     latest = {}
     path = folder / "attempts.jsonl"
     digest = sha256()
-    if path.exists():
-        with path.open("rb") as lines:
-            for index, line in enumerate(lines, 1):
-                digest.update(line)
-                try:
-                    r = tool.parse(line.decode("utf-8"))
-                except ValueError as err:
-                    raise ValueError(f"attempts.jsonl 第 {index} 行无法解析，请核对中断记录") from err
-                require(all(type(r[k]) is int for k in ("round", "sampleId", "attempt")),
-                        f"attempts.jsonl 第 {index} 行编号不是整数")
-                require(r["status"] in ("COMPLETED", "PARTIAL", "FAILED")
-                        and (r["status"] != "PARTIAL" or r["strategy"] == "RULE_LLM")
-                        and (r["status"] == "COMPLETED") == (r["callStatus"] in ("OK", "NOT_USED")),
-                        f"attempts.jsonl 第 {index} 行任务状态与调用结果不符")
-                key = r["strategy"], r["round"], r["sampleId"]
-                require(r["runId"] == config["runId"] and key[0] in config["strategies"]
-                        and 1 <= key[1] <= config["rounds"] and key[2] in data["samples"], "混入其他批次或未知任务")
-                expected_sim = config["worker"]["mode"] == "REHEARSAL" and key[0] != "TRADITIONAL"
-                require(r["simulated"] is expected_sim, "结果的模拟标志与运行模式不符")
-                last = latest.get(key)
-                require(r["attempt"] == (last["attempt"]+1 if last else 1)
-                        or (last and r["attempt"] == last["attempt"] and last["callStatus"] == "INTERRUPTED"),
-                        "尝试序号不连续或结果重复")
-                # A pre-call marker and its response describe the same attempt.
-                prior = Counter(last["priorFailures"] if last else {})
-                if last and last["attempt"] < r["attempt"] and last["status"] != "COMPLETED":
-                    prior[last["callStatus"]] += 1
-                r["priorFailures"] = prior
-                latest[key] = r
+    require(path.is_file(), "缺少 attempts.jsonl，不能把日志丢失当作未执行")
+    checkpoint = None
+    if resume and (folder / "summary.json").exists():
+        previous = tool.read(folder / "summary.json")["config"]
+        require(previous["runId"] == config["runId"], "summary.json 不属于本批次")
+        checkpoint = previous["attemptsSha256"]
+        require(isinstance(checkpoint, str) and len(checkpoint) == 64, "上次报告缺少有效的日志指纹")
+    if resume:
+        require(path.stat().st_size, "attempts.jsonl 为空，无法确认是否已执行，请核对原始日志")
+    with path.open("rb") as lines:
+        for index, line in enumerate(lines, 1):
+            if resume:
+                require(line.endswith(b"\n"), f"attempts.jsonl 第 {index} 行缺少换行，拒绝追加")
+            digest.update(line)
+            # An interrupted resume may have appended more complete rows since the last report.
+            if checkpoint is not None and digest.hexdigest() == checkpoint:
+                checkpoint = None
+            try:
+                r = tool.parse(line.decode("utf-8"))
+            except ValueError as err:
+                raise ValueError(f"attempts.jsonl 第 {index} 行无法解析，请核对中断记录") from err
+            require(all(type(r[k]) is int for k in ("round", "sampleId", "attempt")),
+                    f"attempts.jsonl 第 {index} 行编号不是整数")
+            require(r["status"] in ("COMPLETED", "PARTIAL", "FAILED")
+                    and (r["status"] != "PARTIAL" or r["strategy"] == "RULE_LLM")
+                    and (r["status"] == "COMPLETED") == (r["callStatus"] in ("OK", "NOT_USED")),
+                    f"attempts.jsonl 第 {index} 行任务状态与调用结果不符")
+            key = r["strategy"], r["round"], r["sampleId"]
+            require(r["runId"] == config["runId"] and key[0] in config["strategies"]
+                    and 1 <= key[1] <= config["rounds"] and key[2] in data["samples"], "混入其他批次或未知任务")
+            expected_sim = config["worker"]["mode"] == "REHEARSAL" and key[0] != "TRADITIONAL"
+            require(r["simulated"] is expected_sim, "结果的模拟标志与运行模式不符")
+            last = latest.get(key)
+            require(r["attempt"] == (last["attempt"]+1 if last else 1)
+                    or (last and r["attempt"] == last["attempt"] and last["callStatus"] == "INTERRUPTED"),
+                    "尝试序号不连续或结果重复")
+            # A pre-call marker and its response describe the same attempt.
+            prior = Counter(last["priorFailures"] if last else {})
+            if last and last["attempt"] < r["attempt"] and last["status"] != "COMPLETED":
+                prior[last["callStatus"]] += 1
+            r["priorFailures"] = prior
+            latest[key] = r
+    require(checkpoint is None, "attempts.jsonl 未保留上次报告对应的完整日志，拒绝续跑")
     # Fingerprint precisely the bytes consumed, including superseded failures and pre-call markers.
     return dict(config, attemptsSha256=digest.hexdigest()), latest
 
@@ -181,13 +195,14 @@ def run(args, data, release_hash):
             f.write(str(os.getpid()))
         try:
             if args.resume:
-                config, latest = read_run(args.out, data, release_hash)
+                config, latest = read_run(args.out, data, release_hash, resume=True)
                 require(all(config.get(k) == v for k, v in plan.items()), "配置或程序版本已变更，不能合并批次")
             else:
                 config = dict(plan, runId=uuid.uuid4().hex, createdAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
                 save(args.out / "run.json", config)
                 latest = {}
-            with (args.out / "attempts.jsonl").open("a", encoding="utf-8", newline="\n") as stream:
+            with (args.out / "attempts.jsonl").open("r+" if args.resume else "x", encoding="utf-8", newline="\n") as stream:
+                stream.seek(0, os.SEEK_END)
                 execute(config, latest, data, evaluate, stream, args.retry_failed, args.max_jobs)
         finally:
             lock.unlink()
