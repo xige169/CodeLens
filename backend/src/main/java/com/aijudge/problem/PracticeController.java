@@ -20,7 +20,7 @@ public class PracticeController {
                            int timeLimitMs, int memoryMb, boolean bookmarked, int attempts, boolean passed,
                            boolean simulatedPass, BigDecimal bestScore, Long bestEvaluationId, boolean simulatedScore,
                            Long lastSubmissionId, Long lastEvaluationId, LocalDateTime lastSubmittedAt,
-                           String lastStatus, String lastVerdict, boolean inProgress) {}
+                           String lastStatus, String lastVerdict, boolean inProgress, String alias) {}
 
     private final ProblemMapper problems;
 

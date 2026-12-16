@@ -57,7 +57,7 @@ const filtered = computed(() => {
   const matches = filters.find(f => f.key === selected.value)!.matches
   const text = keyword.value.trim().toLowerCase()
   const rows = exercises.value.filter(p => matches(p) && (!difficulty.value || difficulty.value === p.difficulty)
-    && p.title.toLowerCase().includes(text))
+    && (/^#\d+$/.test(text) ? '#' + p.id === text : p.title.toLowerCase().includes(text) || p.alias?.toLowerCase() === text))
   if (sort.value === 'recent') rows.sort((a,b) => (b.lastSubmissionId ?? 0) - (a.lastSubmissionId ?? 0))
   if (sort.value === 'high' || sort.value === 'low') rows.sort((a,b) => {
     if (a.bestScore == null || b.bestScore == null) return Number(a.bestScore == null) - Number(b.bestScore == null)
@@ -196,7 +196,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown',find); clearTimeout
         <form class="tools" @submit.prevent="page=1">
           <div class="field-icon">
             <button type="submit" class="icon search" aria-label="搜索"><Search/></button>
-            <input ref="search" v-model="keyword" aria-label="搜索题目" placeholder="搜索题目" maxlength="200"
+            <input ref="search" v-model="keyword" aria-label="搜索题目" placeholder="题名、代号或 #题号" maxlength="200"
               @keydown.esc="keyword=''" @keydown.down.prevent="!$event.isComposing && move(0)">
             <button v-if="keyword" class="icon" type="button" aria-label="清空搜索" @click="keyword='';search?.focus()"><X/></button>
             <kbd v-else>/</kbd>
@@ -231,13 +231,15 @@ onBeforeUnmount(() => { window.removeEventListener('keydown',find); clearTimeout
             <article v-for="(p,index) in visible" :key="p.id" class="exercise"
               :class="[practiceState(p), {opened:expanded===p.id}]" @keydown.esc="expanded=undefined">
               <div class="line">
-                <span class="position">{{ String((page-1)*pageSize+index+1).padStart(2,'0') }}</span>
+                <span class="position">#{{ p.id }}</span>
                 <div class="text">
                   <div class="row title">
                     <RouterLink :to="'/problems/'+p.id" class="topic-link" :data-exercise="p.id" @keydown.up.prevent="move(index-1)"
                       @keydown.down.prevent="move(index+1)" @keydown.space.prevent="!$event.repeat && togglePreview(p.id)">
                       <h3>{{ p.title }}</h3>
                     </RouterLink>
+                    <small class="muted mobile-id">#{{ p.id }}</small>
+                    <small v-if="p.alias" class="muted">{{ p.alias }}</small>
                     <span class="badge" :class="p.difficulty==='EASY'?'good':p.difficulty==='HARD'?'bad':'warn'">{{ difficulties[p.difficulty] || p.difficulty }}</span>
                   </div>
                   <p class="muted" v-if="expanded!==p.id">{{ p.description }}</p>
@@ -304,6 +306,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown',find); clearTimeout
 .tools .search { right:auto; left:4px }
 .results { margin-bottom:12px; font-size:13px; color:var(--muted) }
 .line { display:grid; align-items:center; grid-template-columns:auto minmax(0,1fr) 92px auto auto 83px; gap:16px; padding:13px 22px; transition:padding .25s var(--ease) }
+.mobile-id { display:none }
 .position { text-align:center; min-width:2em }
 .title { gap:8px }
 .topic-link { min-width:0; color:var(--ink); scroll-margin-block:100px }
@@ -348,6 +351,7 @@ h3 { font-size:16px }
 @media(max-width:640px) {
   .line { grid-template-columns:minmax(0,1fr) auto auto; gap:9px 6px; padding:13px }
   .position { display:none }
+  .mobile-id { display:inline }
   .text { grid-column:1/3 }
   .commands { grid-row:1; grid-column:3 }
   .go { grid-column:3 }

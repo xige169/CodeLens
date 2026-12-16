@@ -125,6 +125,7 @@ export interface Dictionary {
 }
 
 export interface Exercise extends Pick<Problem, 'id' | 'title' | 'difficulty' | 'description' | 'timeLimitMs' | 'memoryMb' | 'revision'> {
+  alias?: string | null
   bookmarked: boolean
   attempts: number
   passed: boolean
