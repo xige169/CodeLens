@@ -94,7 +94,7 @@
            b.problem_id IS NOT NULL AS bookmarked,COALESCE(g.attempts,0) AS attempts,COALESCE(g.passed,0) AS passed,
            COALESCE(g.simulated_pass,0) AS simulated_pass,g.best_score,g.best_evaluation_id,
            COALESCE(g.simulated_score,0) AS simulated_score,g.last_submission_id,g.last_evaluation_id,
-           g.last_submitted_at,g.last_status,g.last_verdict,COALESCE(g.in_progress,0) AS in_progress
+           g.last_submitted_at,g.last_status,g.last_verdict,COALESCE(g.in_progress,0) AS in_progress,p.fixture_code AS alias
     FROM problem p
     LEFT JOIN progress g ON g.problem_id=p.id
     LEFT JOIN problem_bookmark b ON b.problem_id=p.id AND b.student_id=#{studentId}

@@ -91,6 +91,11 @@ watch(data, current => {
     draftError.value = true
   } finally {
     draftKey = key
+    // Keep revised statements in view; otherwise resume at the code without opening a mobile keyboard.
+    if (current.previous?.problem.revision === current.problem.revision && !olderRevision.value &&
+        window.matchMedia('(max-width:900px)').matches) {
+      nextTick(() => jumpTo(coding.value))
+    }
   }
 })
 
