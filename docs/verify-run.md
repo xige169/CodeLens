@@ -21,11 +21,23 @@ python3 benchmark/verify_run.py --out benchmark/work/trial \
   --require-complete --check-worker --expect "留存的64位小写散列"
 ```
 
+## 检查三方案重复对比的任务覆盖
+
+`--require-complete` 只检查原计划，单方案跑完也会通过。检查三方案重复对比时改用：
+
+```sh
+python3 benchmark/verify_run.py --out benchmark/work/trial --require-comparison
+```
+
+该选项要求同一批次包含 TRADITIONAL、LLM_ONLY、RULE_LLM，至少两轮，且每个任务最终成功。演练也能满足此条件。若研究设计要求三轮，仍需核对 `taskCoverage.rounds` 的具体值。
+
+不加门槛也会输出 `taskCoverage`。按 `byStrategy` 查看各方案的完成、失败、部分完成和缺失任务数，以及全部轮次成功的样本数。`taskCoverage.samplesCompletedAcrossPlan` 是**当前计划内所有方案、所有轮次**均成功的样本交集。例如两种方案分别少跑不同的一份，第三种完整，则各自覆盖 499、499、500 份，交集只有 498 份。它统计任务状态，包括模拟任务和编译失败但完成诊断的任务，不是可评分样本数、真实调用数或准确率分母。
+
 ## 正式实验
 
 ```sh
 python3 benchmark/verify_run.py --out benchmark/work/study \
-  --release benchmark/work/release-v1 --require-frozen --require-complete \
+  --release benchmark/work/release-v1 --require-frozen --require-comparison \
   --ratings benchmark/work/ratings.jsonl
 ```
 
