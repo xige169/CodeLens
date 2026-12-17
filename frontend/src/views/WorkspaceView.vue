@@ -43,6 +43,9 @@ onMounted(() => window.addEventListener('keydown', escapeFocus))
 onBeforeUnmount(() => window.removeEventListener('keydown', escapeFocus))
 const failure = ref('')
 const stale = ref(false)
+const uncertain = ref(false)
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 const exampleNames: Record<string,string> = { LOGIC: '逻辑', BOUNDARY: '边界', CE: '编译' }
 
 async function loadProblem(signal?: AbortSignal) {
@@ -152,6 +155,7 @@ async function refreshProblem() {
 
 async function submit() {
   if (!data.value || busy.value || stale.value) return
+  if (uncertain.value && !confirm('上一次提交可能已经受理。确认查过本题提交记录，仍要创建新提交？')) return
   busy.value = true
   failure.value = ''
   const sourceCode = code.value
@@ -160,9 +164,17 @@ async function submit() {
     const result = await request<Ticket>('/submissions', 'POST', {
       problemId: id, revision, sourceCode, language: 'CPP17', allowOnline: data.value.options.llmMode === 'ONLINE',
     })
+    // A late receipt must never redirect a student who has moved to another task.
+    if (disposed) return
+    if (!Number.isSafeInteger(result?.evaluationId) || result.evaluationId <= 0) {
+      throw new Error('未收到有效的评测编号')
+    }
+    uncertain.value = false
     saved.value = sourceCode
     await router.push('/evaluations/' + result.evaluationId)
   } catch (e) {
+    if (disposed) return
+    uncertain.value = !(e instanceof ApiError) || e.status >= 500 || e.status === 408
     stale.value = e instanceof ApiError && e.status === 409
     failure.value = stale.value ? (message(e).includes('在线模型') ? '在线模型已启用，本次未提交。更新题面并核对源码发送提示后再提交。' : '题目版本已更新，本次未提交。更新题面会保留当前代码，请核对后再提交。') : message(e)
   } finally {
@@ -229,7 +241,13 @@ async function submit() {
         </div>
         <p v-if="olderRevision" class="notice">草稿来自旧版题目，请核对当前题面后再提交。</p>
         <p v-if="unknownExample && !stale" class="notice">当前代码与公开示例不一致。模拟判题不会编译源码，若未命中预置数据，本轮将无法评分。</p>
-        <p v-if="failure" class="alert" role="alert">{{ failure }}</p>
+        <div v-if="failure" class="alert" role="alert">
+          <template v-if="uncertain">
+            {{ failure }}。无法确认是否已受理，请先
+            <RouterLink :to="{ path:'/submissions', query:{ problemId: data.problem.id } }">查看本题提交记录</RouterLink>，避免重复提交。
+          </template>
+          <template v-else>{{ failure }}</template>
+        </div>
         <div class="between dock">
           <TypeScale v-model="fontSize"/>
           <span class="muted" :class="{ danger: code.length > 65536 }">{{ code.length }} / 65536 字符</span>
@@ -246,6 +264,7 @@ async function submit() {
 </template>
 
 <style scoped>
+.alert a { color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px }
 .bench { gap:12px }
 .browse { font-size:13px; padding:0 5px; gap:6px }
 .sequence { gap:3px; padding:0 3px; background:var(--surface); border-radius:22px; border:1px solid var(--line) }

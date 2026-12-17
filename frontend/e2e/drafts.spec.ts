@@ -115,3 +115,27 @@ test('队列达到个人上限时提示未提交，草稿可恢复且不自动�
   await expect(editor).toContainText('// draft')
   expect(attempts).toBe(1)
 })
+
+test('切换题目后收到上一题的回执，不跳走也不覆盖新草稿', async ({ page }) => {
+  const { editor } = await workspace(page)
+  let release!: () => void
+  const delayed = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/submissions', async route => {
+    await delayed
+    await route.fulfill({ json: { evaluationId: 10 } })
+  })
+  const sent = page.waitForRequest('**/api/v1/submissions')
+  await page.getByText('提交评测').click()
+  await sent
+  await page.goto('/#/problems/2')
+  await expect(editor).not.toContainText('// draft')
+  await editor.click()
+  await page.keyboard.insertText('// next')
+  const received = page.waitForResponse('**/api/v1/submissions')
+  release()
+  await (await received).finished()
+  await expect(editor).toContainText('// next')
+  await page.reload()
+  await expect(page).toHaveURL(/problems\/2$/)
+  await expect(editor).toContainText('// next')
+})

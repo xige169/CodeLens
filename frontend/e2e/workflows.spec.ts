@@ -406,3 +406,32 @@ test('深浅模式、键盘跳转、搜索和移动端筛选', async ({page}) =>
   await expect(page.getByRole('heading',{name:'最大元素'})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(375)
 })
+
+test('服务已接受但回执缺失：保留草稿，先查记录，不重复提交', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await signIn(page, 'receipt-student')
+  await page.getByText('整数求和').click()
+  await page.getByText('载入边界错误示例').click()
+  let posts = 0
+  let evaluation = 0
+  await page.route('**/api/v1/submissions', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    posts++
+    const response = await route.fetch()
+    evaluation = (await response.json()).evaluationId
+    await route.fulfill({ status: 200, json: {} })
+  })
+  await page.getByText('提交评测').click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('无法确认是否已受理')
+  await expect(page.getByText('草稿已暂存', { exact: false })).toBeVisible()
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.getByText('提交评测').click()
+  await expect(alert).toBeVisible()
+  const history = alert.getByRole('link')
+  await history.focus()
+  await history.press('Enter')
+  await expect(page).toHaveURL(/submissions\?problemId=\d+$/)
+  await expect(page.locator('a[href$="/evaluations/' + evaluation + '"]').first()).toBeVisible()
+  expect(posts).toBe(1)
+})
