@@ -118,10 +118,40 @@ function appendCases(rows: CaseInput[]) {
   lastBatch.value = rows
   kind.value = visibility.value = failure.value = success.value = ''
 }
+// Rows are append-only except for removal/restoration. Keep order independent of filters and batch withdrawals.
+const order = new WeakMap<CaseInput, number>()
+let sequence = 0
+const removed = ref<{ row: CaseInput; number: number }[]>([])
+const selected = ref(0)
+const undoButton = ref<HTMLButtonElement>()
+async function removeCase(index: number) {
+  const cases = data.value!.draft.cases
+  const row = cases[index]!
+  for (const item of cases) if (!order.has(item)) order.set(item, ++sequence)
+  removed.value.unshift({ row, number: index + 1 })
+  selected.value = 0
+  if (removed.value.length > 100) removed.value.pop()
+  folded.value.delete(row)
+  cases.splice(index, 1)
+  await nextTick()
+  undoButton.value?.focus()
+}
+function undoDelete() {
+  const cases = data.value!.draft.cases
+  if (busy.value || cases.length >= 100) return
+  const [entry] = removed.value.splice(selected.value, 1)
+  selected.value = 0
+  if (!entry) return
+  const index = cases.filter(row => (order.get(row) ?? Infinity) < order.get(entry.row)!).length
+  cases.splice(index, 0, entry.row)
+  locateCase(index)
+}
 function undoBatch() {
   if (!confirm('移除最近追加的这批用例？本批后续编辑也会丢失。')) return
   const draft = data.value!.draft
   draft.cases = draft.cases.filter(row => !lastBatch.value.includes(row))
+  removed.value = removed.value.filter(entry => !lastBatch.value.includes(entry.row))
+  selected.value = 0
   lastBatch.value.forEach(item => folded.value.delete(item))
   lastBatch.value = []
 }
@@ -178,6 +208,7 @@ async function save(toggle = false) {
         await request(path + '/test-cases', 'PUT', draft.cases)
         original.cases = JSON.stringify(draft.cases)
         lastBatch.value = []
+        removed.value = []
       }
       problem.revision++
       success.value = '已保存，题目已更新'
@@ -276,6 +307,15 @@ async function save(toggle = false) {
                 <button type="button" :disabled="data.draft.cases.length >= 100" @click="addCase"><Plus />添加用例</button>
               </div>
             </div>
+            <div v-if="removed.length" class="between restore">
+              <span aria-live="polite">可恢复 {{ removed.length }} 条 · {{ data.draft.cases.length >= 100 ? '已满 100 条，请先腾出位置' : '保存前可逐条撤销，恢复后清除筛选' }}</span>
+              <select v-if="removed.length > 1" v-model="selected" aria-label="选择要恢复的用例">
+                <option v-for="(entry, i) in removed" :key="i" :value="i">
+                  {{ i === 0 ? '最近删除' : '前 ' + (i + 1) + ' 次' }} · #{{ entry.number }} · {{ entry.row.visible ? '公开' : '隐藏' }} · {{ kindName(entry.row.kind) }}
+                </option>
+              </select>
+              <button ref="undoButton" type="button" :disabled="data.draft.cases.length >= 100" @click="undoDelete">撤销删除</button>
+            </div>
             <div v-if="!data.draft.cases.some(matches)" class="empty">当前没有符合条件的用例</div>
             <div v-for="(item,index) in data.draft.cases" v-show="matches(item)" :key="index" class="test stack" :class="{ shared:item.visible }">
               <div class="between">
@@ -287,7 +327,7 @@ async function save(toggle = false) {
                   </select>
                   <label class="row"><input v-model="item.visible" type="checkbox">公开样例</label>
                 </div>
-                <button type="button" class="danger" @click="folded.delete(item); data.draft.cases.splice(index,1)"><Trash2 />删除</button>
+                <button type="button" class="danger" @click="removeCase(index)"><Trash2 />删除</button>
               </div>
               <div v-show="!folded.has(item)" class="stack contents">
                 <div class="fields">
@@ -336,6 +376,8 @@ async function save(toggle = false) {
 }
 fieldset { min-inline-size:0; border:none; padding:0; margin:0 }
 fieldset:disabled { pointer-events:none }
+.restore select { max-width:100% }
+.restore { padding:12px 16px; border-radius:12px; background:var(--tint); color:var(--blue); font-size:14px }
 .test strong { max-width:280px }
 form > .row:last-child { position:sticky; bottom:0; background:var(--surface); padding:14px 0; border-top:1px solid var(--line); z-index:2; margin-bottom:-12px }
 .test { background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:18px }
