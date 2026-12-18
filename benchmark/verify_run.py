@@ -1,5 +1,6 @@
 """Read-only, offline reproduction check for a CodeLens experiment folder."""
 import argparse
+from collections import Counter
 from contextlib import redirect_stdout
 from hashlib import sha256
 import io
@@ -36,8 +37,26 @@ def snapshot(folder, frozen, ratings):
     return files
 
 
+def task_coverage(config, latest, sample_count):
+    """Count completed task slots, not score validity or evidence of live calls."""
+    strategies, rounds = config["strategies"], config["rounds"]
+    by_strategy = {}
+    full_sets = []
+    for strategy in strategies:
+        rows = [(sid, row["status"]) for (name, _, sid), row in latest.items() if name == strategy]
+        statuses = Counter(status for _, status in rows)
+        successes = Counter(sid for sid, status in rows if status == "COMPLETED")
+        full = {sid for sid, count in successes.items() if count == rounds}
+        full_sets.append(full)
+        by_strategy[strategy] = dict(completed=statuses["COMPLETED"], failed=statuses["FAILED"],
+                                     partial=statuses["PARTIAL"], missing=sample_count * rounds - len(rows),
+                                     samplesCompletedAllRounds=len(full))
+    return dict(rounds=rounds, samples=sample_count, byStrategy=by_strategy,
+                samplesCompletedAcrossPlan=len(set.intersection(*full_sets)))
+
+
 def verify(folder, release=None, ratings=None, *, check_worker=False, require_complete=False,
-           require_frozen=False, expect=None):
+           require_frozen=False, expect=None, require_comparison=False):
     require(not require_frozen or release is not None, "要求正式冻结包，请提供 --release")
     require(not ratings or release is not None, "人工评价需要冻结包")
     before = snapshot(folder, release is not None, ratings)
@@ -75,11 +94,16 @@ def verify(folder, release=None, ratings=None, *, check_worker=False, require_co
     failed = sum(row["status"] == "FAILED" for row in latest.values())
     interrupted = sum(row["callStatus"] == "INTERRUPTED" for row in latest.values())
     complete = not (missing or failed or partial)
-    require(not require_complete or complete,
+    coverage = task_coverage(config, latest, len(data["samples"]))
+    if require_comparison:
+        absent = sorted(set(experiment.STRATEGIES) - set(config["strategies"]))
+        require(not absent, f"对比计划缺少方案：{', '.join(absent)}")
+        require(config["rounds"] >= 2, "重复对比至少需要两轮")
+    require(not (require_complete or require_comparison) or complete,
             f"批次未完整成功：未执行 {missing}、部分完成 {partial}、失败 {failed}（含中断 {interrupted}）")
     return dict(state="REPLAY_VERIFIED", mode=config["worker"]["mode"], frozen=bool(release_hash),
                 origin=data["manifest"]["origin"], workerChecked=check_worker,
-                planned=planned, completed=len(latest) - partial - failed, missing=missing,
+                taskCoverage=coverage, planned=planned, completed=len(latest) - partial - failed, missing=missing,
                 partial=partial, failed=failed, interrupted=interrupted, allTasksCompleted=complete,
                 simulated=sum(row["simulated"] for row in latest.values()), files=before,
                 bundleSha256=signature)
@@ -92,13 +116,15 @@ def main():
     cli.add_argument("--ratings", type=Path, help="生成报告时使用的人工质量评价 JSONL")
     cli.add_argument("--check-worker", action="store_true", help="同时核对本地后端 JAR 内容，不启动 Java")
     cli.add_argument("--require-complete", action="store_true", help="拒绝缺失、部分完成或失败的任务")
+    cli.add_argument("--require-comparison", action="store_true",
+                     help="要求三种方案、至少两轮且任务全部成功（演练也可通过；正式实验另加 --require-frozen）")
     cli.add_argument("--require-frozen", action="store_true", help="拒绝未冻结的候选集")
     cli.add_argument("--expect", help="与此前另存的 bundleSha256 比较")
     args = cli.parse_args()
     try:
         result = verify(args.out, args.release, args.ratings, check_worker=args.check_worker,
                         require_complete=args.require_complete, require_frozen=args.require_frozen,
-                        expect=args.expect)
+                        expect=args.expect, require_comparison=args.require_comparison)
         print(json.dumps(result, ensure_ascii=False, indent=2))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, ArithmeticError,
             BadZipFile) as error:

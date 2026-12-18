@@ -3,6 +3,8 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -102,6 +104,48 @@ class RunAuditTest(unittest.TestCase):
         self.generate()
         audit = verify_run.verify(self.folder)
         self.assertEqual((audit["completed"], audit["failed"], audit["missing"]), (1, 1, 498))
+
+    def test_comparison_gate_cli_and_common_sample_coverage(self):
+        def run(*flags):
+            return subprocess.run([sys.executable, str(tool.ROOT / "verify_run.py"),
+                                   "--out", str(self.folder), *flags], capture_output=True,
+                                  encoding="utf-8", check=False)
+
+        def plan(strategies, rounds):
+            experiment.save(self.folder / "run.json", dict(self.config, strategies=strategies, rounds=rounds))
+            with self.log.open("w", encoding="utf-8") as stream:
+                for name in strategies:
+                    for number in range(1, rounds + 1):
+                        for sid in self.data["samples"]:
+                            row = dict(self.record, strategy=name, round=number, sampleId=sid,
+                                       simulated=name != "TRADITIONAL",
+                                       callStatus="NOT_USED" if name == "TRADITIONAL" else "OK")
+                            print(json.dumps(row), file=stream)
+            self.generate()
+
+        plan(["LLM_ONLY"], 2)
+        self.assertEqual(run("--require-complete").returncode, 0)
+        self.assertIn("TRADITIONAL", run("--require-comparison").stderr)
+        plan(experiment.STRATEGIES, 1)
+        self.assertIn("至少需要两轮", run("--require-comparison").stderr)
+        plan(experiment.STRATEGIES, 2)
+        result = run("--require-comparison")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        audit = json.loads(result.stdout)
+        self.assertEqual((audit["mode"], audit["simulated"]), ("REHEARSAL", 2000))
+        self.assertEqual(audit["taskCoverage"]["samplesCompletedAcrossPlan"], 500)
+        self.assertNotIn("not for audit output", result.stdout)
+        self.assertIn("冻结包", run("--require-comparison", "--require-frozen").stderr)
+
+        rows = self.log.read_bytes().splitlines(keepends=True)
+        del rows[1001]  # LLM_ONLY misses the second sample.
+        del rows[0]     # TRADITIONAL misses the first sample.
+        self.log.write_bytes(b"".join(rows))
+        self.generate()
+        self.assertIn("未执行 2", run("--require-comparison").stderr)
+        coverage = json.loads(run().stdout)["taskCoverage"]
+        self.assertEqual(coverage["samplesCompletedAcrossPlan"], 498)
+        self.assertEqual(coverage["byStrategy"]["LLM_ONLY"]["samplesCompletedAllRounds"], 499)
 
     def test_rejects_files_modified_during_replay(self):
         generate = reporting.generate
